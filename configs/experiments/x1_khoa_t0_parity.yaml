@@ -1,0 +1,15 @@
+# Chạy thử kiểm đối xứng ở mức model (kế hoạch X1 bước 4b), TEMPERATURE 0.
+# Ở T=1 không kiểm được (hai lần chạy code gốc chỉ trùng 55% kết luận); ở T=0 model gần như
+# tất định, nên IMG của pipeline phải trùng kết luận với Original T=0 của Khoa ở ≥ 95% claim.
+# Chạy với danh sách claim chọn lọc:
+#   python -m sciverx verify --config configs/experiments/x1_khoa_t0_parity.yaml --claims <ids.txt>
+#   python -m sciverx b0-import --config ... --claims <ids.txt>
+#   python -m sciverx report    --config ... --claims <ids.txt>   → cột "agree" của dòng t0~b0
+base: x1_khoa_t1.yaml
+experiment: x1_khoa_t0_parity
+verifier:
+  table_conditions: [IMG]
+  sample_names: [t0]
+b0:
+  raw_json: ~/capstone-sciver/outputs/table4_qwen7b_t0/original/Qwen2.5-VL-7B-Instruct.json   # Original T=0
+  temperature: 0.0

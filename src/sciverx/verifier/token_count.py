@@ -90,9 +90,8 @@ def run(cfg: dict, args, count: Callable[[str], int] | None = None, embedder=Non
     if vcfg["setting"] not in ("S-oracle", "S-retr"):
         print("count-tokens chỉ hỗ trợ S-oracle và S-retr (S-align cần M4 trên GPU)")
         return 2
-    claims = read_jsonl(work_dir(cfg) / "claims_input.jsonl", ClaimInput)
-    if cfg.get("limit"):
-        claims = claims[: cfg["limit"]]
+    from sciverx.verifier.stage import filter_claims
+    claims = filter_claims(read_jsonl(work_dir(cfg) / "claims_input.jsonl", ClaimInput), cfg)
     if count is None:  # pragma: no cover - cần transformers
         from sciverx.m3_retrieve.stage import qwen_token_counter
         count = qwen_token_counter(vcfg["model"])
@@ -108,6 +107,13 @@ def run(cfg: dict, args, count: Callable[[str], int] | None = None, embedder=Non
         inputs, _ = build_all_inputs(cfg, claims, cond, None, count, embedder)
         rows = count_inputs(inputs, count, load_image, image_size)
         write_jsonl(out_dir / f"{exp}_{cond}.jsonl", rows)
+        n_top = int(cfg.get("token_count", {}).get("top_images", 15))
+        top = sorted((r for r in rows if r["visual_tokens_est"] > 0), key=lambda r: -r["visual_tokens_est"])[:n_top]
+        if top:   # danh sách claim ảnh lớn nhất cho bước chạy thử (kế hoạch X1, 3c → 4b; dùng với --claims)
+            (out_dir / f"{exp}_{cond}_largest_images.txt").write_text(
+                "".join(f"{r['claim_id']}  # {r['visual_tokens_est']} token hình, {r['image_sizes']}\n"
+                        for r in top),
+                encoding="utf-8")
         s = summarize(rows, max_model_len, max_tokens)
         print(f"[count-tokens] {vcfg['setting']}/{cond}: n={s['n']} trung bình={s['mean']} "
               f"trung vị={s['median']} p95={s['p95']} max={s['max']} | giới hạn đầu vào={s['input_limit']} "

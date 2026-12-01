@@ -3,8 +3,12 @@
 - pred_old: 'yes' xuất hiện ở bất kỳ đâu (như acc_evaluation.py của SciVer).
   Đầu ra rỗng → None (tính là sai), vì code gốc bỏ qua mẫu có `response` rỗng
   (`if item["response"]`) nên mẫu đó sai ở cả hai nhãn.
-- pred_new: lần xuất hiện CUỐI của "Answer: yes|no" (cho phép **, ngoặc, khoảng
-  trắng); dự phòng "final answer is yes|no"; không đọc được → None (tính là sai).
+- pred_new: BỘ CHẤM CHẶT CHUNG của nhóm (= "chặt v2" trong src/scoring.py của repo
+  capstone-project-experiment, kế hoạch X1 bước 2b): kết luận CUỐI sau "final answer (is)"
+  hoặc "answer", chấp nhận ":", **, _, dấu nháy, ngoặc, $ và "Answer:"/"$ANSWER" lồng nhau
+  (vd "Answer: **no**", "final answer is: 'Yes'", "final answer is: $NO$"). Không đọc được →
+  None (tính là sai). Thiết kế chỉ trên câu trả lời validation; đóng băng trước X1.
+  Bản trước (SCORER_VERSION "v1") bắt buộc có ":" sau "answer" và không đọc "$NO$".
 - verifier_status: phân loại mỗi đầu ra để báo riêng tỷ lệ lỗi kỹ thuật, đầu ra
   rỗng và parse_error (hyper_parameter.md mục 5.1, 9.1).
 """
@@ -14,8 +18,16 @@ from __future__ import annotations
 import re
 from typing import Literal
 
-_ANSWER = re.compile(r"answer\s*[:：]\s*[\*\s]*[\(\[\"'`]*\s*(yes|no)\b", re.I)
-_FALLBACK = re.compile(r"final answer is\s*[:：]?\s*[\*\s]*[\(\[\"'`]*\s*(yes|no)\b", re.I)
+SCORER_VERSION = "strict_v2"
+
+_V2 = re.compile(
+    r"(?:final\s+answer(?:\s+is)?|answer)"      # mốc: "final answer (is)" hoặc "answer"
+    r"[\s*_]*[:：]?[\s*_]*"                       # **: , : , khoảng trắng, xuống dòng
+    r"(?:\$?answer[\s*_]*[:：]?[\s*_]*)?"         # "Answer:" hoặc "$ANSWER" lồng bên trong
+    r"[(\[\"'`$\s*_]*"                            # nháy, ngoặc, $, **, _ (in nghiêng)
+    r"(yes|no)\b",
+    re.IGNORECASE,
+)
 
 VerifierStatus = Literal["ok", "parse_error", "empty", "error"]
 
@@ -27,12 +39,12 @@ def pred_old(response: str) -> bool | None:
 
 
 def pred_new(response: str) -> bool | None:
-    hits = _ANSWER.findall(response)
-    if not hits:
-        hits = _FALLBACK.findall(response)
-    if not hits:
+    if not response:
         return None
-    return hits[-1].lower() == "yes"
+    last = None
+    for m in _V2.finditer(response):
+        last = m
+    return None if last is None else last.group(1).lower() == "yes"
 
 
 def verifier_status(response: str, error: str | None) -> VerifierStatus:

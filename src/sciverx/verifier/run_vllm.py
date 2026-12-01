@@ -46,28 +46,87 @@ def image_size(data: bytes) -> list[int] | None:
         return None
 
 
+class EngineFatal(RuntimeError):
+    """Engine vLLM chết (lỗi CUDA/driver, OOM, engine dead): không gửi tiếp được trong tiến trình
+    này. `keys` = các (claim_id, sample_name) đang chạy lúc sập, để lần sau chạy riêng từng claim."""
+
+    def __init__(self, message: str, keys: list[tuple[str, str]] | None = None):
+        super().__init__(message)
+        self.keys = keys or []
+
+
+_FATAL_MARKERS = ("device not ready", "cuda error", "cuda driver error", "enginedead", "engine dead",
+                  "acceleratorerror", "out of memory", "cudaerror", "illegal memory access",
+                  "engine core", "nccl error")
+_INPUT_MARKERS = ("longer than the maximum model length", "is longer than the maximum",
+                  "prompt length", "exceeds the maximum")
+
+
+def is_input_error(exc: BaseException) -> bool:
+    """Lỗi do một request (vd prompt quá dài): engine vẫn khỏe, chỉ ghi lỗi request đó."""
+    return any(m in f"{type(exc).__name__}: {exc}".lower() for m in _INPUT_MARKERS)
+
+
+def is_engine_fatal(exc: BaseException) -> bool:
+    """Lỗi làm engine chết: phải thoát tiến trình và khởi động lại (cách Khoa xử lý ở run_full.py)."""
+    if isinstance(exc, EngineFatal):
+        return True
+    if is_input_error(exc):
+        return False
+    return any(m in f"{type(exc).__name__}: {exc}".lower() for m in _FATAL_MARKERS)
+
+
+def apply_wsl_patches(patches: dict) -> list[str]:  # pragma: no cover - cần vllm 0.10.x
+    """Bản vá môi trường cho WSL2 + GPU Blackwell (sm_120), lấy từ run_full.py của Khoa:
+    - force_pin_memory: vLLM tự tắt pinned memory trong WSL, nhưng cpu-offload của V1 cần nó;
+    - vit_attn: "sdpa": phần mã hóa ảnh dùng torch SDPA (xFormers gọi kernel FA3 của Hopper, lỗi
+      trên sm_120). Cùng phép tính, khác kernel.
+    Chỉ có hiệu lực khi VLLM_ENABLE_V1_MULTIPROCESSING=0 (engine chạy cùng tiến trình)."""
+    applied = []
+    if not patches:
+        return applied
+    os.environ.setdefault("VLLM_ENABLE_V1_MULTIPROCESSING", "0")
+    from vllm.platforms import current_platform as _cp
+    from vllm.platforms import interface as _pi
+    if patches.get("force_pin_memory"):
+        _pi.Platform.is_pin_memory_available = classmethod(lambda cls: True)
+        type(_cp).is_pin_memory_available = classmethod(lambda cls: True)
+        applied.append("force_pin_memory")
+    if patches.get("vit_attn") == "sdpa":
+        from vllm.platforms.interface import _Backend
+        type(_cp).get_vit_attn_backend = classmethod(lambda cls, support_fa=False: _Backend.TORCH_SDPA)
+        applied.append("vit_attn=sdpa")
+    return applied
+
+
 class VllmClient:  # pragma: no cover - cần GPU và vllm
     def __init__(self, model: str, max_model_len: int = 32768, limit_mm_per_prompt: dict | None = None,
                  tensor_parallel_size: int = 1, gpu_memory_utilization: float = 0.9,
-                 revision: str | None = None):
+                 revision: str | None = None, engine: dict | None = None, patches: dict | None = None):
+        """`engine`: tham số thêm cho LLM(...) theo máy, vd máy 16 GB của Khoa:
+        {cpu_offload_gb: 7, gpu_memory_utilization: 0.86, max_num_seqs: 16}. Khóa trong `engine`
+        thắng tham số mặc định. `patches`: xem apply_wsl_patches."""
+        if patches:
+            os.environ.setdefault("VLLM_ENABLE_V1_MULTIPROCESSING", "0")  # phải đặt trước khi import vllm
+        applied = apply_wsl_patches(patches or {})
         from vllm import LLM
         self.model_name = model
-        self.llm = LLM(model=model, max_model_len=max_model_len,
-                       limit_mm_per_prompt=limit_mm_per_prompt or {"image": 2},
-                       tensor_parallel_size=tensor_parallel_size,
-                       gpu_memory_utilization=gpu_memory_utilization,
-                       revision=revision)
-        self.runtime = {"max_model_len": max_model_len, "tensor_parallel_size": tensor_parallel_size,
-                        "gpu_memory_utilization": gpu_memory_utilization,
-                        "limit_mm_per_prompt": limit_mm_per_prompt or {"image": 2},
-                        "model_revision": revision, **_engine_info(self.llm)}
+        kw = {"model": model, "max_model_len": max_model_len,
+              "limit_mm_per_prompt": limit_mm_per_prompt or {"image": 2},
+              "tensor_parallel_size": tensor_parallel_size,
+              "gpu_memory_utilization": gpu_memory_utilization, "revision": revision, **(engine or {})}
+        self.llm = LLM(**kw)
+        self.runtime = {**{k: v for k, v in kw.items() if k != "model"}, "patches": applied,
+                        "env_VLLM_ENABLE_V1_MULTIPROCESSING": os.environ.get("VLLM_ENABLE_V1_MULTIPROCESSING"),
+                        "env_PYTORCH_CUDA_ALLOC_CONF": os.environ.get("PYTORCH_CUDA_ALLOC_CONF"),
+                        **_engine_info(self.llm)}
 
     def generate(self, requests: Sequence[LLMRequest]) -> list[LLMResponse]:
         """Gửi CẢ LÔ trong một lần llm.chat để vLLM xử lý song song (nhanh hơn nhiều so với
         từng câu). Mỗi request có SamplingParams riêng (seed riêng), nên kết quả của một
         request không phụ thuộc request khác trong lô. vLLM trả đúng thứ tự đầu vào.
-        [CẦN KIỂM trên GPU] llm.chat nhận danh sách SamplingParams ở vLLM 0.9.0.1; so vài
-        claim với cách gửi từng câu trước khi chạy thật."""
+        [CẦN KIỂM trên GPU] llm.chat nhận danh sách SamplingParams; so vài claim với cách gửi
+        từng câu trước khi chạy thật."""
         from vllm import SamplingParams
         if not requests:
             return []
@@ -105,12 +164,15 @@ def _engine_info(llm) -> dict:  # pragma: no cover - cần vllm
 
 def _generate_with_retry(llm, reqs: list[LLMRequest], max_retries: int
                          ) -> tuple[list[LLMResponse], list[str | None], list[int]]:
-    """Trả (responses, errors, attempts) cùng thứ tự với reqs."""
+    """Trả (responses, errors, attempts) cùng thứ tự với reqs.
+    Lỗi làm chết engine (is_engine_fatal) KHÔNG được thử lại ở đây: ném EngineFatal để tiến
+    trình thoát và được khởi động lại, tránh ghi lỗi hàng loạt cho mọi claim phía sau."""
     try:
         resps = llm.generate(reqs)
         return list(resps), [None] * len(resps), [1] * len(resps)
-    except Exception:  # noqa: BLE001 - lô lỗi → gửi lại từng request
-        pass
+    except Exception as exc:  # noqa: BLE001 - lô lỗi → gửi lại từng request
+        if is_engine_fatal(exc):
+            raise EngineFatal(f"{type(exc).__name__}: {exc}") from exc
     resps, errors, attempts = [], [], []
     for r in reqs:
         last_err: str | None = None
@@ -123,6 +185,8 @@ def _generate_with_retry(llm, reqs: list[LLMRequest], max_retries: int
                 last_err = None
                 break
             except Exception as exc:  # noqa: BLE001
+                if is_engine_fatal(exc):
+                    raise EngineFatal(f"{type(exc).__name__}: {exc}") from exc
                 last_err = f"{type(exc).__name__}: {exc}"
         else:
             if max_retries == 0:
@@ -136,14 +200,22 @@ def _generate_with_retry(llm, reqs: list[LLMRequest], max_retries: int
 def run_samples(llm, inputs: list[BuiltInput], samples: list[dict], max_tokens: int, *, run_id: str,
                 system: str, setting: str, table_condition: str, load_image=preprocess_image,
                 max_retries: int = 1, done: dict[tuple[str, str], str] | None = None,
-                chunk_size: int = 0, on_chunk=None) -> list[VerifierOutput]:
+                chunk_size: int = 0, on_chunk=None, isolate: set[tuple[str, str]] | None = None,
+                give_up: dict[tuple[str, str], str] | None = None) -> list[VerifierOutput]:
     """Gửi input cho từng lượt sinh theo lô; một mẫu lỗi không làm dừng cả lượt.
 
     Chạy tiếp được (resume): `done` = {(claim_id, sample_name): request_hash} của các đầu ra
     đã có và không lỗi; request nào khớp cả ba thì bỏ qua. `chunk_size` > 0 chia mỗi lượt
     thành lô nhỏ; sau mỗi lô gọi `on_chunk(outputs_của_lô)` để ghi ngay ra đĩa, nên GPU
-    ngắt giữa chừng chỉ mất tối đa một lô. Trả về các đầu ra MỚI sinh trong lần gọi này."""
+    ngắt giữa chừng chỉ mất tối đa một lô. Trả về các đầu ra MỚI sinh trong lần gọi này.
+
+    Chịu sập (kế hoạch X1, bước 1c): `isolate` = các (claim, lượt) từng nằm trong lô làm sập
+    engine → chạy RIÊNG từng cái, sau các lô thường. `give_up` = {(claim, lượt): lý do} đã sập 2
+    lần khi chạy riêng → không gọi model, ghi đầu ra status=error. Engine sập → ném EngineFatal
+    kèm các (claim, lượt) của lô đang chạy, để stage ghi lại và thoát với mã 3."""
     done = done or {}
+    isolate = isolate or set()
+    give_up = give_up or {}
     outs: list[VerifierOutput] = []
     img_cache: dict[int, tuple[list[bytes], list[list[int]]]] = {}
 
@@ -153,19 +225,41 @@ def run_samples(llm, inputs: list[BuiltInput], samples: list[dict], max_tokens: 
             img_cache[i] = (imgs, [s for s in (image_size(x) for x in imgs) if s is not None])
         return img_cache[i]
 
+    def emit(chunk_outs):
+        outs.extend(chunk_outs)
+        if on_chunk is not None and chunk_outs:
+            on_chunk(chunk_outs)
+
     for s in samples:
+        key = lambda i: (inputs[i].request.claim_id, s["name"])  # noqa: E731
         todo = [i for i, b in enumerate(inputs)
                 if done.get((b.request.claim_id, s["name"])) != b.request.request_hash]
-        step = chunk_size if chunk_size > 0 else max(1, len(todo))
-        for c0 in range(0, len(todo), step):
-            idx = todo[c0:c0 + step]
-            chunk_outs = _run_chunk(llm, [inputs[i] for i in idx], [imgs_of(i) for i in idx], s, max_tokens,
-                                    max_retries, run_id=run_id, system=system, setting=setting,
-                                    table_condition=table_condition)
-            outs.extend(chunk_outs)
-            if on_chunk is not None:
-                on_chunk(chunk_outs)
+        skipped = [i for i in todo if key(i) in give_up]
+        alone = [i for i in todo if key(i) in isolate and key(i) not in give_up]
+        normal = [i for i in todo if key(i) not in isolate and key(i) not in give_up]
+        if skipped:
+            emit([_error_output(inputs[i], s, give_up[key(i)], run_id=run_id, system=system, setting=setting,
+                                table_condition=table_condition) for i in skipped])
+        step = chunk_size if chunk_size > 0 else max(1, len(normal))
+        groups = [normal[c0:c0 + step] for c0 in range(0, len(normal), step)] + [[i] for i in alone]
+        for idx in groups:
+            try:
+                chunk_outs = _run_chunk(llm, [inputs[i] for i in idx], [imgs_of(i) for i in idx], s, max_tokens,
+                                        max_retries, run_id=run_id, system=system, setting=setting,
+                                        table_condition=table_condition)
+            except EngineFatal as exc:
+                raise EngineFatal(str(exc), [key(i) for i in idx]) from exc
+            emit(chunk_outs)
     return outs
+
+
+def _error_output(b: BuiltInput, s: dict, reason: str, *, run_id: str, system: str, setting: str,
+                  table_condition: str) -> VerifierOutput:
+    return VerifierOutput(
+        claim_id=b.request.claim_id, run_id=run_id, system=system, evidence_setting=setting,
+        table_condition=table_condition, prompt_id=b.request.prompt_id, request_hash=b.request.request_hash,
+        sample_name=s["name"], temperature=s["temperature"], seed=s["seed"], response="",
+        finish_reason="error", n_images=len(b.images), error=reason, status="error", attempts=0)
 
 
 def _run_chunk(llm, inputs: list[BuiltInput], imgs: list[tuple[list[bytes], list[list[int]]]], s: dict,

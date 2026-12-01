@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import sys
+from pathlib import Path
 from typing import Any, Callable
 
 from sciverx.config import load_config
@@ -33,6 +34,7 @@ STAGES: dict[str, str] = {
     "count-tokens": "sciverx.verifier.token_count:run",
     "b0-subset": "sciverx.verifier.b0:run_subset",
     "b0-import": "sciverx.verifier.b0:run_import",
+    "parity-check": "sciverx.verifier.parity:run",
     "evaluate": "sciverx.evaluation.report:run_evaluate",
     "report": "sciverx.evaluation.report:run_report",
     "annotate-export": "sciverx.annotation.export_tasks:run",
@@ -67,6 +69,11 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Ghi đè split trong cấu hình")
     parser.add_argument("--limit", type=int, default=None,
                         help="Smoke test: chỉ chạy N claim đầu (≤ 20, không dùng để báo cáo)")
+    parser.add_argument("--claims", default=None,
+                        help="File danh sách claim_id (mỗi dòng một id, # là chú thích): chỉ chạy các claim này. "
+                             "Dùng cho chạy thử có chọn lọc (vd claim ảnh lớn); có run_id riêng")
+    parser.add_argument("--conditions", default=None,
+                        help="Chỉ chạy các điều kiện bảng này (vd G1 hoặc G1,IMG), vẫn cùng run_id với lượt chạy đầy đủ")
     parser.add_argument("--structure-only", action="store_true",
                         help="Chỉ cho stage audit: kiểm tên trường và kiểu dữ liệu, không in giá trị")
     return parser
@@ -83,6 +90,15 @@ def main(argv: list[str] | None = None) -> int:
             print("Từ chối chạy test: chỉ dùng cấu hình trong configs/frozen/ (SPEC mục 5.4)",
                   file=sys.stderr)
             return 2
+    if args.claims:
+        ids = [ln.split("#", 1)[0].strip() for ln in Path(args.claims).read_text(encoding="utf-8").splitlines()]
+        ids = [i for i in ids if i]
+        if not ids:
+            print(f"--claims {args.claims}: không có claim_id nào", file=sys.stderr)
+            return 2
+        cfg["claim_ids"] = ids
+    if args.conditions:
+        cfg["only_conditions"] = [c.strip() for c in args.conditions.split(",") if c.strip()]
     if args.limit is not None:
         if args.limit > 20:
             print("--limit chỉ dùng cho smoke test, tối đa 20 claim (SPEC mục 1.2)", file=sys.stderr)

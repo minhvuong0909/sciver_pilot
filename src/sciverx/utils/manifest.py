@@ -24,9 +24,14 @@ class RunExistsError(RuntimeError):
     pass
 
 
+RUNTIME_ONLY_KEYS = ("only_conditions",)
+
+
 def config_hash(cfg: dict) -> str:
-    """Hash toàn bộ cấu hình, kể cả `limit`, để smoke test có run_id riêng."""
-    return sha256_obj(cfg)
+    """Hash toàn bộ cấu hình, kể cả `limit` và `claim_ids`, để chạy thử có run_id riêng.
+    Bỏ các khóa chỉ chọn PHẦN VIỆC chạy lần này (`only_conditions`): chạy G1 rồi IMG bằng
+    hai lệnh vẫn ghi vào CÙNG thư mục lượt chạy."""
+    return sha256_obj({k: v for k, v in cfg.items() if k not in RUNTIME_ONLY_KEYS})
 
 
 def make_run_id(experiment: str, split: str, cfg: dict, date: dt.date | None = None) -> str:
