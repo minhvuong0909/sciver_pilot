@@ -27,7 +27,7 @@ from sciverx.schemas import ClaimInput, EvidenceUnit, OracleEvidenceLocator, Tab
 from sciverx.utils.io import read_jsonl, write_jsonl
 from sciverx.utils.manifest import build_manifest, find_or_make_run_id, open_run_dir, update_manifest
 from sciverx.verifier.build_inputs import BuiltInput, build_oracle
-from sciverx.verifier.run_vllm import preprocess_image, run_samples
+from sciverx.verifier.run_vllm import EngineFatal, preprocess_image, run_samples
 
 
 def _tables_by_paper(cfg: dict, cond: str) -> dict[str, dict[str, TableRecord]]:
@@ -77,13 +77,11 @@ def build_all_inputs(cfg: dict, claims: list[ClaimInput], cond: str, llm, count:
 def run_verify(cfg: dict, args, llm=None, count: Callable[[str], int] | None = None, embedder=None,
                load_image=preprocess_image) -> int:
     vcfg = cfg["verifier"]
-    claims = read_jsonl(work_dir(cfg) / "claims_input.jsonl", ClaimInput)
-    if cfg.get("limit"):
-        claims = claims[: cfg["limit"]]
+    claims = filter_claims(read_jsonl(work_dir(cfg) / "claims_input.jsonl", ClaimInput), cfg)
     if llm is None:  # pragma: no cover - GPU
         from sciverx.verifier.run_vllm import VllmClient
         llm = VllmClient(vcfg["model"], vcfg.get("max_model_len", 32768), vcfg.get("limit_mm_per_prompt"),
-                         revision=vcfg.get("revision"))
+                         revision=vcfg.get("revision"), engine=vcfg.get("engine"), patches=vcfg.get("patches"))
     if count is None:  # pragma: no cover
         from sciverx.m3_retrieve.stage import qwen_token_counter
         count = qwen_token_counter(vcfg["model"])
@@ -98,19 +96,36 @@ def run_verify(cfg: dict, args, llm=None, count: Callable[[str], int] | None = N
     system = vcfg.get("system", "P0")
     started = time.monotonic()
     counts: Counter = Counter()
-    for cond in vcfg["table_conditions"]:
+    conds = vcfg["table_conditions"]
+    if cfg.get("only_conditions"):        # --conditions: chỉ chạy một phần, cùng run_id
+        unknown = [c for c in cfg["only_conditions"] if c not in conds]
+        if unknown:
+            raise ValueError(f"--conditions {unknown} không có trong table_conditions {conds}")
+        conds = [c for c in conds if c in cfg["only_conditions"]]
+    for cond in conds:
         inputs, packages = build_all_inputs(cfg, claims, cond, llm, count, embedder)
         write_jsonl(run_dir / cond / "verifier_requests.jsonl", [b.request for b in inputs])
         if packages:
             write_jsonl(run_dir / cond / "packages.jsonl", packages)
         out_path = run_dir / cond / "verifier_outputs.jsonl"
         prev = load_previous_outputs(out_path)
-        done = {k: o.request_hash for k, o in prev.items() if o.status != "error"}
-        new = run_samples(llm, inputs, samples, vcfg.get("max_tokens", 10240), run_id=run_id, system=system,
-                          setting=vcfg["setting"], table_condition=cond, load_image=load_image,
-                          max_retries=vcfg.get("max_retries", 1), done=done,
-                          chunk_size=vcfg.get("chunk_size", 64),
-                          on_chunk=lambda chunk, p=out_path: append_jsonl(p, chunk))
+        crash = CrashState.load(run_dir / cond / "crash_state.json")
+        give_up = crash.give_up(vcfg.get("max_alone_crashes", 2))
+        # Mẫu lỗi được chạy lại, TRỪ mẫu đã bỏ cuộc vì làm sập engine khi chạy riêng
+        done = {k: o.request_hash for k, o in prev.items() if o.status != "error" or k in give_up}
+        try:
+            new = run_samples(llm, inputs, samples, vcfg.get("max_tokens", 10240), run_id=run_id, system=system,
+                              setting=vcfg["setting"], table_condition=cond, load_image=load_image,
+                              max_retries=vcfg.get("max_retries", 1), done=done,
+                              chunk_size=vcfg.get("chunk_size", 64),
+                              on_chunk=lambda chunk, p=out_path: append_jsonl(p, chunk),
+                              isolate=crash.isolated(), give_up=give_up)
+        except EngineFatal as exc:
+            crash.record(exc.keys, str(exc))
+            crash.save()
+            print(f"[verify] ENGINE SẬP ở {cond} ({len(exc.keys)} request đang chạy): {exc}\n"
+                  f"[verify] đã lưu crash_state; chạy lại đúng lệnh này để tiếp tục (mã thoát 3)")
+            return EXIT_ENGINE_CRASH
         # Ghi lại bản gọn: mỗi (claim, lượt) một dòng, bản mới thắng bản cũ, theo thứ tự input × lượt
         merged = {**prev, **{(o.claim_id, o.sample_name): o for o in new}}
         order = [(b.request.claim_id, s["name"]) for s in samples for b in inputs]
@@ -124,6 +139,64 @@ def run_verify(cfg: dict, args, llm=None, count: Callable[[str], int] | None = N
                     error_counts=dict(counts), runtime=getattr(llm, "runtime", {}))
     print(f"[verify] → {run_dir}  (đếm: {dict(counts)})")
     return 0
+
+
+EXIT_ENGINE_CRASH = 3
+
+
+def filter_claims(claims: list[ClaimInput], cfg: dict) -> list[ClaimInput]:
+    """Lọc theo danh sách claim_id (`claim_ids`, từ --claims) rồi theo --limit (N claim đầu).
+    Thứ tự giữ như claims_input. Thiếu id nào trong danh sách thì báo lỗi ngay."""
+    if cfg.get("claim_ids"):
+        want = list(dict.fromkeys(cfg["claim_ids"]))
+        have = {c.claim_id for c in claims}
+        missing = [c for c in want if c not in have]
+        if missing:
+            raise ValueError(f"claim_id không có trong claims_input: {missing[:5]}{'…' if len(missing) > 5 else ''}")
+        keep = set(want)
+        claims = [c for c in claims if c.claim_id in keep]
+    if cfg.get("limit"):
+        claims = claims[: cfg["limit"]]
+    return claims
+
+
+class CrashState:
+    """crash_state.json của một điều kiện: đếm số lần mỗi (claim, lượt) nằm trong lô làm sập
+    engine ("in_batch") và số lần sập khi chạy RIÊNG ("alone"). Cách làm của run_full.py (Khoa):
+    lô sập → lần sau chạy riêng từng claim; claim sập ≥ max_alone_crashes lần khi chạy riêng →
+    ghi lỗi và bỏ qua."""
+
+    def __init__(self, path: Path, data: dict | None = None):
+        self.path = path
+        self.data = data or {"in_batch": {}, "alone": {}, "events": []}
+
+    @staticmethod
+    def _k(key: tuple[str, str]) -> str:
+        return f"{key[0]}|{key[1]}"
+
+    @classmethod
+    def load(cls, path: Path) -> "CrashState":
+        import json
+        return cls(path, json.loads(path.read_text(encoding="utf-8")) if path.exists() else None)
+
+    def save(self) -> None:
+        import json
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(json.dumps(self.data, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    def record(self, keys: list[tuple[str, str]], message: str) -> None:
+        bucket = "alone" if len(keys) == 1 else "in_batch"
+        for k in keys:
+            self.data[bucket][self._k(k)] = self.data[bucket].get(self._k(k), 0) + 1
+        self.data["events"].append({"time": time.strftime("%Y-%m-%dT%H:%M:%S"), "n_keys": len(keys),
+                                    "keys": [self._k(k) for k in keys][:64], "error": message[:300]})
+
+    def isolated(self) -> set[tuple[str, str]]:
+        return {tuple(k.split("|", 1)) for k in (*self.data["in_batch"], *self.data["alone"])}
+
+    def give_up(self, max_alone: int = 2) -> dict[tuple[str, str], str]:
+        return {tuple(k.split("|", 1)): f"engine_crash_alone_x{n}"
+                for k, n in self.data["alone"].items() if n >= max_alone}
 
 
 def append_jsonl(path: Path, records: list) -> None:

@@ -9,4 +9,5 @@ rank_bm25
 beautifulsoup4
 lxml
 apted
+pillow                 # test kiểm đối xứng ảnh (parity-check)
 pytest

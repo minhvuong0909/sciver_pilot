@@ -1,0 +1,23 @@
+# X1 trên máy Khoa (RTX 5070 Ti 16 GB, WSL2, vLLM 0.10.2), TEMPERATURE 1.0 như paper.
+# Kế hoạch: ke-hoach-X1 bản 1.1. So 3 điều kiện trên cùng 291 claim bảng:
+#   B0  = E0 của Khoa: code SciVer gốc, ảnh bảng, T=1.0, 1 lượt, không seed (nhập bằng b0-import)
+#   IMG = pipeline, S-oracle, ảnh bảng, T=1.0, 3 seed
+#   G1  = pipeline, S-oracle, bảng chuẩn dạng chữ, T=1.0, 3 seed  (câu hỏi chính: G1 so với IMG)
+# Chạy: bash scripts/run_x1_khoa.sh   (G1 trước IMG: G1 không có ảnh nên không sập)
+base: x1_gpu_img_g1.yaml
+experiment: x1_khoa_t1
+verifier:
+  table_conditions: [G1, IMG]
+  sample_names: [t1_s1, t1_s2, t1_s3]      # T=1.0, seed 1/2/3 truyền thật; T=1 rất nhiễu nên cần 3 seed
+  max_model_len: 45056                      # như E0/Table 4 của Khoa (prompt dài nhất đã gặp 35.425 token)
+  revision: cc594898137f460bfe9f0759e9844b3ce807cfb5   # snapshot Qwen2.5-VL-7B-Instruct trên máy Khoa
+  chunk_size: 16
+  max_alone_crashes: 2                      # claim sập 2 lần khi chạy riêng → ghi lỗi, bỏ qua
+  engine: {cpu_offload_gb: 7, gpu_memory_utilization: 0.86, max_num_seqs: 16}
+  patches: {force_pin_memory: true, vit_attn: sdpa}
+b0:
+  raw_json: ~/capstone-sciver/outputs/e0_qwen7b/val/Qwen2.5-VL-7B-Instruct.json   # E0 val của Khoa
+  temperature: 1.0
+token_count: {top_images: 15}
+eval:
+  reference: IMG

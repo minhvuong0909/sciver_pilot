@@ -78,9 +78,18 @@ def summarize_condition(outputs: list[VerifierOutput], golds: dict[str, GoldInfo
     return out
 
 
+def error_claims(conds: dict[str, list[VerifierOutput]]) -> set[str]:
+    """Claim có lỗi chạy (status=error: engine sập, run_error…) ở BẤT KỲ điều kiện / lượt nào."""
+    return {o.claim_id for outs in conds.values() for o in outs if o.status == "error"}
+
+
 def compare(a_out: list[VerifierOutput], b_out: list[VerifierOutput], golds: dict[str, GoldInfo],
-            paper_of: dict[str, str] | None, use: str = "pred_new", n_boot: int = 1000, seed: int = 2026) -> dict:
-    """So B với A (A = tham chiếu). Trả {góc_nhìn: {acc_a, acc_b, diff, ci, mcnemar}}."""
+            paper_of: dict[str, str] | None, use: str = "pred_new", n_boot: int = 1000, seed: int = 2026,
+            exclude: set[str] | None = None) -> dict:
+    """So B với A (A = tham chiếu). Trả {góc_nhìn: {acc_a, acc_b, diff, ci, mcnemar}}.
+    Kế hoạch X1 bước 2d: phân tích chính LOẠI các claim trong `exclude` (lỗi chạy ở bất kỳ điều
+    kiện nào) khỏi cả hai bên; acc_a_keep / acc_b_keep / diff_keep báo kèm khi giữ (lỗi = sai)."""
+    exclude = exclude or set()
     va, vb = views(a_out, use), views(b_out, use)
     pairs = [(n, n) for n in va if n in vb]
     if "b0" in vb and "b0" not in va:      # B0 (một lượt, temp 1.0) so với từng lượt của tham chiếu
@@ -89,13 +98,21 @@ def compare(a_out: list[VerifierOutput], b_out: list[VerifierOutput], golds: dic
         pairs += [("b0", n) for n in (*SEEDS, "t0") if n in vb]
     out = {}
     for na, nb in pairs:
-        ids = sorted(set(va[na]) & set(vb[nb]))
+        all_ids = sorted(set(va[na]) & set(vb[nb]))
+        ids = [c for c in all_ids if c not in exclude]
         if not ids:
             continue
-        ca = {c: va[na][c] is not None and va[na][c] == golds[c].label for c in ids}
-        cb = {c: vb[nb][c] is not None and vb[nb][c] == golds[c].label for c in ids}
-        row = {"n": len(ids), "acc_a": sum(ca.values()) / len(ids), "acc_b": sum(cb.values()) / len(ids)}
+        ok = lambda v, c: v[c] is not None and v[c] == golds[c].label  # noqa: E731
+        ca = {c: ok(va[na], c) for c in ids}
+        cb = {c: ok(vb[nb], c) for c in ids}
+        row = {"n": len(ids), "n_excluded": len(all_ids) - len(ids),
+               "acc_a": sum(ca.values()) / len(ids), "acc_b": sum(cb.values()) / len(ids)}
         row["diff"] = row["acc_b"] - row["acc_a"]
+        row["acc_a_keep"] = sum(ok(va[na], c) for c in all_ids) / len(all_ids)
+        row["acc_b_keep"] = sum(ok(vb[nb], c) for c in all_ids) / len(all_ids)
+        row["diff_keep"] = row["acc_b_keep"] - row["acc_a_keep"]
+        # tỷ lệ claim hai bên cho CÙNG kết luận (kiểm đối xứng ở T=0, kế hoạch X1 bước 4b)
+        row["agree"] = sum(va[na][c] == vb[nb][c] for c in ids) / len(ids)
         mc = mcnemar_exact([ca[c] for c in ids], [cb[c] for c in ids])
         row.update({"a_only_correct": mc["b"], "b_only_correct": mc["c"], "mcnemar_p": mc["p_value"]})
         if paper_of:
@@ -108,7 +125,10 @@ def compare(a_out: list[VerifierOutput], b_out: list[VerifierOutput], golds: dic
 def build_report(run_dir: Path, golds: dict[str, GoldInfo], paper_of: dict[str, str] | None,
                  reference: str = "IMG", n_boot: int = 1000) -> dict:
     conds = load_conditions(run_dir)
-    rep: dict = {"run_dir": str(run_dir), "reference": reference, "conditions": {}, "compare": {}}
+    excl = error_claims(conds)
+    from sciverx.verifier.scoring import SCORER_VERSION
+    rep: dict = {"run_dir": str(run_dir), "reference": reference, "scorer": SCORER_VERSION,
+                 "excluded_error_claims": sorted(excl), "conditions": {}, "compare": {}}
     for name, outs in conds.items():
         rep["conditions"][name] = summarize_condition(outs, golds)
     if reference in conds:
@@ -117,7 +137,7 @@ def build_report(run_dir: Path, golds: dict[str, GoldInfo], paper_of: dict[str, 
                 continue
             for use in ("pred_new", "pred_old"):
                 rep["compare"][f"{name}_vs_{reference}/{use}"] = compare(
-                    conds[reference], outs, golds, paper_of, use, n_boot=n_boot)
+                    conds[reference], outs, golds, paper_of, use, n_boot=n_boot, exclude=excl)
     return rep
 
 
@@ -152,13 +172,15 @@ def to_markdown(rep: dict) -> str:
         lab = [_p(n["by_label"].get(k, {}).get("accuracy")) for k in ("Entailed", "Refuted")]
         L.append(f"| {name} ({n['main_view']}) | " + " | ".join(row + lab) + " |")
     L += [f"\n## 3. So với {rep['reference']} trên cùng claim\n",
-          "| So sánh | Góc nhìn | n | Acc tham chiếu | Acc | Δ (điểm) | CI 95% (bootstrap theo bài) | McNemar p |",
-          "|---|---|---|---|---|---|---|---|"]
+          f"Chấm chính: `pred_new` ({rep.get('scorer', '?')}). Loại {len(rep.get('excluded_error_claims', []))} "
+          f"claim có lỗi chạy ở bất kỳ điều kiện nào khỏi cả hai bên; cột 'Δ giữ lỗi' tính khi giữ (lỗi = sai).\n",
+          "| So sánh | Góc nhìn | n | Acc tham chiếu | Acc | Δ (điểm) | CI 95% (bootstrap theo bài) | McNemar p | Δ giữ lỗi |",
+          "|---|---|---|---|---|---|---|---|---|"]
     for key, rows in rep["compare"].items():
         for view, r in rows.items():
             ci = f"[{_p(r['ci_low'])}, {_p(r['ci_high'])}]" if "ci_low" in r else "—"
             L.append(f"| {key} | {view} | {r['n']} | {_p(r['acc_a'])} | {_p(r['acc_b'])} | "
-                     f"{100 * r['diff']:+.1f} | {ci} | {r['mcnemar_p']:.4f} |")
+                     f"{100 * r['diff']:+.1f} | {ci} | {r['mcnemar_p']:.4f} | {100 * r.get('diff_keep', r['diff']):+.1f} |")
     L += ["\nĐọc: Δ > 0 nghĩa là điều kiện tốt hơn tham chiếu. Chỉ coi là khác biệt khi CI không chứa 0 "
           "và p < 0,05. pred_old là cách chấm của paper; dùng để đối chiếu, không dùng kết luận."]
     return "\n".join(L) + "\n"

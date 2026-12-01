@@ -54,9 +54,8 @@ def make_subset(rows: list[dict], claim_ids: list[str], split: str, data_root: s
 
 
 def run_subset(cfg: dict, args) -> int:
-    claims = read_jsonl(work_dir(cfg) / "claims_input.jsonl", ClaimInput)
-    if cfg.get("limit"):
-        claims = claims[: cfg["limit"]]
+    from sciverx.verifier.stage import filter_claims
+    claims = filter_claims(read_jsonl(work_dir(cfg) / "claims_input.jsonl", ClaimInput), cfg)
     root = cfg["paths"]["data_root"]
     subset = make_subset(load_split(root, cfg["split"]), [c.claim_id for c in claims], cfg["split"], root)
     missing = [q["claim_id"] for q in subset
@@ -79,33 +78,59 @@ def run_subset(cfg: dict, args) -> int:
     return 1 if missing else 0
 
 
-def import_outputs(raw: list[dict], run_id: str) -> list[VerifierOutput]:
+def raw_claim_id(q: dict, split: str) -> str:
+    """claim_id của một dòng kết quả SciVer: khóa `claim_id` (b0-subset ghi), hoặc `_idx` (vị
+    trí trong file gốc, run_full.py của Khoa ghi) → "{split}-{_idx}", khớp data/select.py."""
+    if q.get("claim_id"):
+        return q["claim_id"]
+    if q.get("_idx") is not None:
+        return f"{split}-{int(q['_idx'])}"
+    raise KeyError("dòng kết quả không có claim_id hay _idx")
+
+
+def import_outputs(raw: list[dict], run_id: str, split: str = "validation", temperature: float = 1.0,
+                   seed: int = -1, condition: str = "B0") -> list[VerifierOutput]:
+    """Dòng có `run_error` (engine sập, Khoa ghi response=None) → status=error, không chấm."""
     outs = []
     for q in raw:
         resp = q.get("response") or ""
+        err = q.get("run_error")
         outs.append(VerifierOutput(
-            claim_id=q["claim_id"], run_id=run_id, system="B0", evidence_setting="S-oracle",
+            claim_id=raw_claim_id(q, split), run_id=run_id, system="B0", evidence_setting="S-oracle",
             table_condition="IMG", prompt_id=CLAIM_TYPE_TO_ID[q["claim_type"]], request_hash="",
-            sample_name="b0", temperature=1.0, seed=-1, response=resp, finish_reason="unknown",
+            sample_name="b0", temperature=temperature, seed=seed, response=resp,
+            finish_reason="error" if err else "unknown",
             n_images=sum(bool(q.get(k)) for k in PATH_KEYS[1:]),
-            pred_old=pred_old(resp), pred_new=pred_new(resp), status=verifier_status(resp, None)))
+            pred_old=None if err else pred_old(resp), pred_new=None if err else pred_new(resp),
+            error=str(err)[:300] if err else None, status=verifier_status(resp, str(err) if err else None)))
     return outs
 
 
 def run_import(cfg: dict, args) -> int:
+    """Nhập kết quả code SciVer gốc làm điều kiện B0 của lượt chạy.
+    - Mặc định: file main.py ghi ở <run_dir>/B0/sciver_raw (sau b0-subset + main.py).
+    - Hoặc `b0.raw_json`: file kết quả có sẵn, vd E0 (T=1.0) hay Original (T=0) của Khoa
+      (~/capstone-sciver/outputs/.../Qwen2.5-VL-7B-Instruct.json). Khi đó ghi `b0.temperature`
+      đúng với lượt chạy đó. Chỉ giữ các claim của lượt chạy này (291 claim bảng, --claims…)."""
     from sciverx.evaluation.report import run_dir_of
+    from sciverx.verifier.stage import filter_claims
     rd = run_dir_of(cfg)
+    bcfg = cfg.get("b0", {})
     model = cfg.get("verifier", {}).get("model", B0_MODEL)
-    raw_path = rd / "B0" / "sciver_raw" / raw_json_name(model)
+    raw_path = Path(bcfg["raw_json"]).expanduser() if bcfg.get("raw_json") else         rd / "B0" / "sciver_raw" / raw_json_name(model)
     if not raw_path.exists():
-        print(f"[b0-import] chưa có kết quả main.py: {raw_path}")
+        print(f"[b0-import] chưa có file kết quả: {raw_path}")
         return 2
     raw = json.loads(raw_path.read_text(encoding="utf-8"))
-    want = {c.claim_id for c in read_jsonl(work_dir(cfg) / "claims_input.jsonl", ClaimInput)}
-    if cfg.get("limit"):
-        want = set(sorted(want, key=lambda c: int(c.rsplit("-", 1)[1]))[: cfg["limit"]])
-    got = {q["claim_id"] for q in raw}
-    outs = import_outputs(raw, rd.name)
+    claims = filter_claims(read_jsonl(work_dir(cfg) / "claims_input.jsonl", ClaimInput), cfg)
+    want = {c.claim_id for c in claims}
+    by_id = {raw_claim_id(q, cfg["split"]): q for q in raw}
+    keep = [by_id[c.claim_id] for c in claims if c.claim_id in by_id]
+    outs = import_outputs(keep, rd.name, cfg["split"], float(bcfg.get("temperature", 1.0)))
+    from sciverx.utils.manifest import build_manifest, open_run_dir
+    open_run_dir(rd.parent, build_manifest(rd.name, cfg, [c.claim_id for c in claims]))  # dùng chung với verify
     write_jsonl(rd / "B0" / "verifier_outputs.jsonl", outs)
-    print(f"[b0-import] {len(outs)} claim (thiếu {len(want - got)}) → {rd / 'B0' / 'verifier_outputs.jsonl'}")
-    return 0 if want <= got else 1
+    n_err = sum(o.status == "error" for o in outs)
+    print(f"[b0-import] {raw_path.name}: {len(outs)}/{len(want)} claim (thiếu {len(want - set(by_id))}, "
+          f"lỗi chạy {n_err}, T={bcfg.get('temperature', 1.0)}) → {rd / 'B0' / 'verifier_outputs.jsonl'}")
+    return 0 if want <= set(by_id) else 1
