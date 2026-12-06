@@ -287,3 +287,38 @@ def test_parity_check_matches_and_detects_drift(mini_sciver, tmp_path):
     assert cli.resolve_stage("parity-check")(cfg, _ns()) == 1           # lệch context → báo lỗi
     rows = read_jsonl(tmp_path / "w" / "validation" / "parity" / "parity_IMG.jsonl")
     assert not any(r["text_equal"] for r in rows) and all(r["first_diff_at"] is not None for r in rows)
+
+
+# ------------------------------------------------------------------ X1 bước 1: G1 ở T=0 so với Original
+
+def test_g1_t0_config_loads():
+    c = load_config(ROOT / "configs" / "experiments" / "x1_khoa_g1_t0.yaml")
+    v = c["verifier"]
+    assert v["table_conditions"] == ["G1"] and v["sample_names"] == ["t0"] and v["setting"] == "S-oracle"
+    assert {s["name"]: s["temperature"] for s in v["samples"]}["t0"] == 0.0
+    assert c["b0"]["temperature"] == 0.0 and "table4_qwen7b_t0/original" in c["b0"]["raw_json"]
+    assert c["eval"]["reference"] == "B0" and c["experiment"] == "x1_khoa_g1_t0"
+    assert v["engine"]["cpu_offload_gb"] == 7 and v["max_model_len"] == 45056   # kế thừa cấu hình máy Khoa
+
+
+def test_g1_t0_report_compares_g1_with_original(mini_sciver, tmp_path):
+    cfg = _cfg(mini_sciver, tmp_path, "S-oracle", ["G1"])
+    cfg["verifier"]["sample_names"] = ["t0"]
+    cfg["eval"] = {"reference": "B0", "bootstrap_n": 50}
+    rows = json.loads((mini_sciver / "valset.json").read_text(encoding="utf-8"))
+    rawp = tmp_path / "orig_t0.json"                      # Original T=0: trả lời "no" mọi claim
+    rawp.write_text(json.dumps([dict(q, _idx=i, response="Answer: no") for i, q in enumerate(rows)]),
+                    encoding="utf-8")
+    cfg["b0"] = {"raw_json": str(rawp), "temperature": 0.0}
+    assert cli.resolve_stage("b0-import")(cfg, _ns()) == 0
+    assert cli.resolve_stage("verify")(cfg, _ns(), llm=ScriptedLLM(responder=responder), count=wc,
+                                       load_image=lambda p: b"") == 0          # G1 trả lời "yes"
+    assert cli.resolve_stage("report")(cfg, _ns()) == 0
+    run_dir = next((tmp_path / "o").iterdir())
+    rep = json.loads((run_dir / "eval" / "verdict_report.json").read_text(encoding="utf-8"))
+    assert list(rep["conditions"]) == ["B0", "G1"] and rep["reference"] == "B0"
+    row = rep["compare"]["G1_vs_B0/pred_new"]["b0~t0"]
+    gold = {g["claim_id"]: g["label"] for g in read_jsonl(tmp_path / "w" / "validation" / "gold.jsonl")}
+    acc_yes = sum(gold.values()) / len(gold)
+    assert row["acc_a"] == pytest.approx(1 - acc_yes) and row["acc_b"] == pytest.approx(acc_yes)
+    assert row["diff"] == pytest.approx(row["acc_b"] - row["acc_a"]) and row["agree"] == 0.0
