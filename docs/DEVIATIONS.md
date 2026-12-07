@@ -81,3 +81,12 @@ SPEC tách hai môi trường (`sciver` với vLLM, `docling`) để tránh xung
 ## Trường dữ liệu bị loại
 
 `origin_statement`, `perturbed_statement`, `perturbed_explanation` (lộ nhãn) và các trường gán nhãn của paper (`extract_table_info`, `extract_figure_info`, `table_result`, `image_result`, `Chart`, `validation`) không vào kho tài liệu hay model.
+
+## Bảng dạng chữ thiếu hoặc lỗi trong G1 (X1 bước 1)
+
+Một số bảng bằng chứng có `table_html` rỗng, mất hàng tiêu đề, chỉ là bảng con, hoặc không có bản ghi G0 (báo cáo 70 claim sai, mục 7.4: ví dụ claim 187, 486, 688, 825 không có G0). Ảnh của các bảng này vẫn đủ số, nên so G1 với Original (đưa ảnh) trên các claim đó là không công bằng với G1.
+
+- Thiếu bản ghi bảng không còn làm dừng cả lượt chạy: `build_oracle` đưa `[EMPTY TABLE - extraction failed]` như với bảng rỗng và ghi `status: gold_unavailable`.
+- Phân tích chính của G1 loại các claim trong `eval.exclude_claims_file`. File này lập trước khi chạy G1: lọc tự động bằng `scripts/g1_exclude_candidates.py` (thiếu, status khác ok, rỗng, không có tiêu đề), rồi bổ sung sau khi kiểm tay H2. File phải được commit trước lượt chạy G1; báo cáo ghi sha256 của file.
+- Báo cáo in thêm dòng `/all_claims` (mọi claim, chỉ loại claim lỗi chạy) để thấy bảng lỗi kéo G1 xuống bao nhiêu. Kết luận chỉ dùng dòng chính.
+- Không sửa tay bảng chữ cho phân tích chính. Nếu cần, làm thành một biến thể riêng ("G1 sửa tay").

@@ -6,8 +6,14 @@
 # Chỉ khác B0 ở CÁCH ĐƯA BẢNG (cùng model, máy, temperature, prompt CoT, context, 291 claim).
 # G1 không gửi ảnh nên không có nguy cơ sập như IMG; khoảng 3–4 giờ trên máy Khoa.
 #
-# Chạy (sau khi STEP=prep đã xong và đã kiểm tay 315 bảng chuẩn, H2):
-#   CFG=configs/experiments/x1_khoa_g1_t0.yaml STEP=g1     bash scripts/run_x1_khoa.sh
+# Chạy:
+#   1. STEP=prep (CPU), rồi lập danh sách claim có bảng chữ không dùng được:
+#        python scripts/g1_exclude_candidates.py --config configs/experiments/x1_khoa_g1_t0.yaml \
+#            --out configs/experiments/x1_khoa_g1_t0_exclude.txt
+#   2. Kiểm tay bảng chuẩn (H2); thêm vào file trên claim có bảng sai mà máy không bắt được
+#      (bảng con, khác ảnh...), ghi lý do sau dấu #. COMMIT file này TRƯỚC khi chạy G1.
+#   3. Bước parity trên GPU theo phương án đã thống nhất (góp ý của Khoa, mục 3.3).
+#   4. CFG=configs/experiments/x1_khoa_g1_t0.yaml STEP=g1     bash scripts/run_x1_khoa.sh
 #   CFG=configs/experiments/x1_khoa_g1_t0.yaml STEP=report bash scripts/run_x1_khoa.sh
 # Kết quả: outputs/runs/<run_id>/eval/verdict_report.md, dòng "G1_vs_B0/pred_new", góc nhìn b0~t0
 #   (Acc tham chiếu = Original, Acc = G1, Δ = G1 − Original).
@@ -16,6 +22,8 @@
 #   - chấm chính: pred_new (chặt v2); chấm gốc báo kèm;
 #   - McNemar chính xác p < 0,05 VÀ CI 95% bootstrap theo bài (1.000 lần, seed 2026) không chứa 0;
 #   - claim có lỗi chạy ở bất kỳ bên nào bị loại khỏi cả hai bên (cột "Δ giữ lỗi" báo kèm);
+#   - claim trong eval.exclude_claims_file (bảng chữ không đạt H2) bị loại khỏi phân tích chính;
+#     dòng "/all_claims" (mọi claim) chỉ báo kèm, không dùng kết luận;
 #   - mức phát hiện ước tính khoảng 6–8 điểm (tỷ lệ bất đồng ~25% như Original/A trên 291 claim).
 #   Chênh nhỏ hơn mức đó: ghi "chưa kết luận được", không ghi "không khác nhau".
 # Thắng rõ → chạy x1_khoa_t1.yaml (G1 + IMG, T=1, 3 seed) để khẳng định trong thiết lập của paper.
@@ -29,3 +37,4 @@ b0:
   temperature: 0.0
 eval:
   reference: B0                            # so G1 với Original (cùng T=0, cùng claim)
+  exclude_claims_file: configs/experiments/x1_khoa_g1_t0_exclude.txt   # lập ở bước 1–2; report dừng nếu thiếu

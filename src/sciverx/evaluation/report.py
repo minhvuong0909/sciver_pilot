@@ -130,7 +130,23 @@ def run_report(cfg: dict, args) -> int:
     golds = load_gold(work_dir(cfg) / "gold.jsonl")
     paper_of = {c.claim_id: c.paper_id for c in read_jsonl(work_dir(cfg) / "claims_input.jsonl", ClaimInput)}
     ev = cfg.get("eval", {})
-    rep = build_report(rd, golds, paper_of, ev.get("reference", "IMG"), ev.get("bootstrap_n", 1000))
+    prereg: set[str] = set()
+    if ev.get("exclude_claims_file"):
+        from sciverx.evaluation.verdict_report import load_claim_list
+        p = Path(ev["exclude_claims_file"]).expanduser()
+        if not p.exists():
+            print(f"[report] không thấy eval.exclude_claims_file: {p}")
+            return 2
+        prereg = set(load_claim_list(p, cfg["split"]))
+        unknown = prereg - set(golds)
+        if unknown:
+            print(f"[report] eval.exclude_claims_file có claim không thuộc tập đang chấm: {sorted(unknown)[:5]}")
+            return 2
+    rep = build_report(rd, golds, paper_of, ev.get("reference", "IMG"), ev.get("bootstrap_n", 1000),
+                       prereg_exclude=prereg)
+    if prereg:
+        import hashlib
+        rep["exclude_claims_file"] = {"path": str(p), "sha256": hashlib.sha256(p.read_bytes()).hexdigest()}
     out = rd / "eval"
     out.mkdir(parents=True, exist_ok=True)
     (out / "verdict_report.json").write_text(json.dumps(rep, ensure_ascii=False, indent=2), encoding="utf-8")

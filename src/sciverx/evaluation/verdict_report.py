@@ -122,13 +122,28 @@ def compare(a_out: list[VerifierOutput], b_out: list[VerifierOutput], golds: dic
     return out
 
 
+def load_claim_list(path: str | Path, split: str) -> list[str]:
+    """Danh sách claim_id, mỗi dòng một claim: `validation-156` hoặc chỉ số `156`.
+    Bỏ dòng trống và phần sau `#` (ghi lý do loại)."""
+    out = []
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        s = line.split("#", 1)[0].strip()
+        if s:
+            out.append(f"{split}-{s}" if s.isdigit() else s)
+    return out
+
+
 def build_report(run_dir: Path, golds: dict[str, GoldInfo], paper_of: dict[str, str] | None,
-                 reference: str = "IMG", n_boot: int = 1000) -> dict:
+                 reference: str = "IMG", n_boot: int = 1000, prereg_exclude: set[str] | None = None) -> dict:
+    """`prereg_exclude`: claim loại khỏi phân tích CHÍNH, chốt trước khi chạy (vd bảng chuẩn
+    không đạt H2). Khi có, mỗi so sánh in thêm một dòng `/all_claims` chỉ loại claim lỗi chạy."""
     conds = load_conditions(run_dir)
     excl = error_claims(conds)
+    prereg = set(prereg_exclude or ())
     from sciverx.verifier.scoring import SCORER_VERSION
     rep: dict = {"run_dir": str(run_dir), "reference": reference, "scorer": SCORER_VERSION,
-                 "excluded_error_claims": sorted(excl), "conditions": {}, "compare": {}}
+                 "excluded_error_claims": sorted(excl), "excluded_preregistered": sorted(prereg),
+                 "conditions": {}, "compare": {}}
     for name, outs in conds.items():
         rep["conditions"][name] = summarize_condition(outs, golds)
     if reference in conds:
@@ -136,8 +151,12 @@ def build_report(run_dir: Path, golds: dict[str, GoldInfo], paper_of: dict[str, 
             if name == reference:
                 continue
             for use in ("pred_new", "pred_old"):
-                rep["compare"][f"{name}_vs_{reference}/{use}"] = compare(
-                    conds[reference], outs, golds, paper_of, use, n_boot=n_boot, exclude=excl)
+                key = f"{name}_vs_{reference}/{use}"
+                rep["compare"][key] = compare(conds[reference], outs, golds, paper_of, use,
+                                              n_boot=n_boot, exclude=excl | prereg)
+                if prereg:
+                    rep["compare"][key + "/all_claims"] = compare(conds[reference], outs, golds, paper_of, use,
+                                                                  n_boot=n_boot, exclude=excl)
     return rep
 
 
@@ -173,7 +192,10 @@ def to_markdown(rep: dict) -> str:
         L.append(f"| {name} ({n['main_view']}) | " + " | ".join(row + lab) + " |")
     L += [f"\n## 3. So với {rep['reference']} trên cùng claim\n",
           f"Chấm chính: `pred_new` ({rep.get('scorer', '?')}). Loại {len(rep.get('excluded_error_claims', []))} "
-          f"claim có lỗi chạy ở bất kỳ điều kiện nào khỏi cả hai bên; cột 'Δ giữ lỗi' tính khi giữ (lỗi = sai).\n",
+          f"claim có lỗi chạy ở bất kỳ điều kiện nào khỏi cả hai bên; cột 'Δ giữ lỗi' tính khi giữ (lỗi = sai)."
+          + (f" Phân tích chính loại thêm {len(rep['excluded_preregistered'])} claim chốt trước khi chạy "
+             f"(`eval.exclude_claims_file`, vd bảng chuẩn không đạt H2); dòng `/all_claims` tính trên mọi claim, "
+             f"chỉ để báo kèm." if rep.get("excluded_preregistered") else "") + "\n",
           "| So sánh | Góc nhìn | n | Acc tham chiếu | Acc | Δ (điểm) | CI 95% (bootstrap theo bài) | McNemar p | Δ giữ lỗi |",
           "|---|---|---|---|---|---|---|---|---|"]
     for key, rows in rep["compare"].items():
