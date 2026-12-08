@@ -84,6 +84,9 @@ def gpu_info() -> dict | None:
 
 
 def build_manifest(run_id: str, cfg: dict, claim_ids: list[str], **extra) -> RunManifest:
+    """Khóa luôn danh sách loại chốt trước (sha256) nếu cấu hình có `eval.exclude_claims_file`."""
+    from sciverx.utils.claim_list import exclude_file_info
+    extra.setdefault("exclude_claims_file", exclude_file_info(cfg))
     return RunManifest(
         run_id=run_id,
         created_at=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),

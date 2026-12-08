@@ -19,6 +19,7 @@ from statistics import mean, pstdev
 from sciverx.evaluation.stats import cluster_bootstrap_diff, mcnemar_exact
 from sciverx.evaluation.verdict_metrics import accuracy_f1, condition_summary, majority
 from sciverx.schemas import GoldInfo, VerifierOutput
+from sciverx.utils.claim_list import load_claim_list  # noqa: F401  (giữ tên cũ cho nơi gọi)
 from sciverx.utils.io import read_jsonl
 
 SEEDS = ("t1_s1", "t1_s2", "t1_s3")
@@ -85,11 +86,14 @@ def error_claims(conds: dict[str, list[VerifierOutput]]) -> set[str]:
 
 def compare(a_out: list[VerifierOutput], b_out: list[VerifierOutput], golds: dict[str, GoldInfo],
             paper_of: dict[str, str] | None, use: str = "pred_new", n_boot: int = 1000, seed: int = 2026,
-            exclude: set[str] | None = None) -> dict:
+            exclude: set[str] | None = None, prereg: set[str] | None = None) -> dict:
     """So B với A (A = tham chiếu). Trả {góc_nhìn: {acc_a, acc_b, diff, ci, mcnemar}}.
     Kế hoạch X1 bước 2d: phân tích chính LOẠI các claim trong `exclude` (lỗi chạy ở bất kỳ điều
-    kiện nào) khỏi cả hai bên; acc_a_keep / acc_b_keep / diff_keep báo kèm khi giữ (lỗi = sai)."""
+    kiện nào) và trong `prereg` (danh sách chốt trước, vd bảng chữ không đạt H2) khỏi cả hai
+    bên; acc_a_keep / acc_b_keep / diff_keep báo kèm khi GIỮ claim lỗi chạy (lỗi = sai) nhưng
+    vẫn loại `prereg`. n_excluded_error / n_excluded_prereg đếm riêng từng loại."""
     exclude = exclude or set()
+    prereg = prereg or set()
     va, vb = views(a_out, use), views(b_out, use)
     pairs = [(n, n) for n in va if n in vb]
     if "b0" in vb and "b0" not in va:      # B0 (một lượt, temp 1.0) so với từng lượt của tham chiếu
@@ -99,17 +103,19 @@ def compare(a_out: list[VerifierOutput], b_out: list[VerifierOutput], golds: dic
     out = {}
     for na, nb in pairs:
         all_ids = sorted(set(va[na]) & set(vb[nb]))
-        ids = [c for c in all_ids if c not in exclude]
+        keep_ids = [c for c in all_ids if c not in prereg]          # chỉ loại danh sách chốt trước
+        ids = [c for c in keep_ids if c not in exclude]              # loại thêm claim lỗi chạy
         if not ids:
             continue
         ok = lambda v, c: v[c] is not None and v[c] == golds[c].label  # noqa: E731
         ca = {c: ok(va[na], c) for c in ids}
         cb = {c: ok(vb[nb], c) for c in ids}
         row = {"n": len(ids), "n_excluded": len(all_ids) - len(ids),
+               "n_excluded_error": len(keep_ids) - len(ids), "n_excluded_prereg": len(all_ids) - len(keep_ids),
                "acc_a": sum(ca.values()) / len(ids), "acc_b": sum(cb.values()) / len(ids)}
         row["diff"] = row["acc_b"] - row["acc_a"]
-        row["acc_a_keep"] = sum(ok(va[na], c) for c in all_ids) / len(all_ids)
-        row["acc_b_keep"] = sum(ok(vb[nb], c) for c in all_ids) / len(all_ids)
+        row["acc_a_keep"] = sum(ok(va[na], c) for c in keep_ids) / len(keep_ids)
+        row["acc_b_keep"] = sum(ok(vb[nb], c) for c in keep_ids) / len(keep_ids)
         row["diff_keep"] = row["acc_b_keep"] - row["acc_a_keep"]
         # tỷ lệ claim hai bên cho CÙNG kết luận (kiểm đối xứng ở T=0, kế hoạch X1 bước 4b)
         row["agree"] = sum(va[na][c] == vb[nb][c] for c in ids) / len(ids)
@@ -123,12 +129,19 @@ def compare(a_out: list[VerifierOutput], b_out: list[VerifierOutput], golds: dic
 
 
 def build_report(run_dir: Path, golds: dict[str, GoldInfo], paper_of: dict[str, str] | None,
-                 reference: str = "IMG", n_boot: int = 1000) -> dict:
+                 reference: str = "IMG", n_boot: int = 1000, prereg_exclude: set[str] | None = None) -> dict:
+    """`prereg_exclude`: claim loại khỏi phân tích CHÍNH, chốt trước khi chạy (vd bảng chuẩn
+    không đạt H2); None = không khai báo danh sách. Khi CÓ khai báo (kể cả danh sách rỗng),
+    mỗi so sánh in thêm một dòng `/all_claims` chỉ loại claim lỗi chạy."""
     conds = load_conditions(run_dir)
     excl = error_claims(conds)
+    declared = prereg_exclude is not None
+    prereg = set(prereg_exclude or ())
     from sciverx.verifier.scoring import SCORER_VERSION
     rep: dict = {"run_dir": str(run_dir), "reference": reference, "scorer": SCORER_VERSION,
-                 "excluded_error_claims": sorted(excl), "conditions": {}, "compare": {}}
+                 "excluded_error_claims": sorted(excl), "exclude_list_declared": declared,
+                 "excluded_preregistered": sorted(prereg),
+                 "conditions": {}, "compare": {}}
     for name, outs in conds.items():
         rep["conditions"][name] = summarize_condition(outs, golds)
     if reference in conds:
@@ -136,8 +149,12 @@ def build_report(run_dir: Path, golds: dict[str, GoldInfo], paper_of: dict[str, 
             if name == reference:
                 continue
             for use in ("pred_new", "pred_old"):
-                rep["compare"][f"{name}_vs_{reference}/{use}"] = compare(
-                    conds[reference], outs, golds, paper_of, use, n_boot=n_boot, exclude=excl)
+                key = f"{name}_vs_{reference}/{use}"
+                rep["compare"][key] = compare(conds[reference], outs, golds, paper_of, use,
+                                              n_boot=n_boot, exclude=excl, prereg=prereg)
+                if declared:
+                    rep["compare"][key + "/all_claims"] = compare(conds[reference], outs, golds, paper_of, use,
+                                                                  n_boot=n_boot, exclude=excl)
     return rep
 
 
@@ -173,7 +190,12 @@ def to_markdown(rep: dict) -> str:
         L.append(f"| {name} ({n['main_view']}) | " + " | ".join(row + lab) + " |")
     L += [f"\n## 3. So với {rep['reference']} trên cùng claim\n",
           f"Chấm chính: `pred_new` ({rep.get('scorer', '?')}). Loại {len(rep.get('excluded_error_claims', []))} "
-          f"claim có lỗi chạy ở bất kỳ điều kiện nào khỏi cả hai bên; cột 'Δ giữ lỗi' tính khi giữ (lỗi = sai).\n",
+          f"claim có lỗi chạy ở bất kỳ điều kiện nào khỏi cả hai bên; cột 'Δ giữ lỗi' tính khi giữ các claim "
+          f"lỗi chạy (lỗi = sai)."
+          + (f" Phân tích chính loại thêm {len(rep['excluded_preregistered'])} claim chốt trước khi chạy "
+             f"(`eval.exclude_claims_file`, sha256 `{(rep.get('exclude_claims_file') or {}).get('sha256', '?')[:12]}`, "
+             f"vd bảng chuẩn không đạt H2); dòng `/all_claims` tính trên mọi claim, chỉ để báo kèm."
+             if rep.get("exclude_list_declared") else "") + "\n",
           "| So sánh | Góc nhìn | n | Acc tham chiếu | Acc | Δ (điểm) | CI 95% (bootstrap theo bài) | McNemar p | Δ giữ lỗi |",
           "|---|---|---|---|---|---|---|---|---|"]
     for key, rows in rep["compare"].items():

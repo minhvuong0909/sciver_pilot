@@ -53,12 +53,17 @@ def build_oracle(claim: ClaimInput, loc: OracleEvidenceLocator, paper: dict, tab
     images, blocks, meta = [], [], []
     for k, (v, cap) in enumerate(zip(items, caps), 1):
         if v["item_type"] == "table" and table_condition != "IMG":
-            rec = tables[v["item_id"]]
-            text = linearize_table(rec)
-            if not rec.cells:
-                text = (rec.caption or cap) + "\n[EMPTY TABLE - extraction failed]"
+            rec = tables.get(v["item_id"])
+            if rec is None:
+                # Không có bản ghi bảng (vd bài thiếu G0): không dừng cả lượt chạy; claim
+                # được đánh dấu để loại khỏi phân tích chính (eval.exclude_claims_file).
+                text, status = cap + "\n[EMPTY TABLE - extraction failed]", "gold_unavailable"
+            else:
+                text, status = linearize_table(rec), rec.status
+                if not rec.cells:
+                    text = (rec.caption or cap) + "\n[EMPTY TABLE - extraction failed]"
             blocks.append(text if len(items) == 1 else f"item{k} {text}")
-            meta.append({"item": v["item_id"], "as": "text", "status": rec.status})
+            meta.append({"item": v["item_id"], "as": "text", "status": status})
         else:
             images.append(root / v["image_path"])
             meta.append({"item": v["item_id"], "as": "image"})

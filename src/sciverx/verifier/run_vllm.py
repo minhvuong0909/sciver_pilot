@@ -253,13 +253,19 @@ def run_samples(llm, inputs: list[BuiltInput], samples: list[dict], max_tokens: 
     return outs
 
 
+def _table_status(b: BuiltInput) -> dict[str, str]:
+    """item_id → status của bảng đưa dạng chữ (vd gold_unavailable → prompt có [EMPTY TABLE])."""
+    return {str(m["item"]): m["status"] for m in b.meta if m.get("as") == "text" and "status" in m}
+
+
 def _error_output(b: BuiltInput, s: dict, reason: str, *, run_id: str, system: str, setting: str,
                   table_condition: str) -> VerifierOutput:
     return VerifierOutput(
         claim_id=b.request.claim_id, run_id=run_id, system=system, evidence_setting=setting,
         table_condition=table_condition, prompt_id=b.request.prompt_id, request_hash=b.request.request_hash,
         sample_name=s["name"], temperature=s["temperature"], seed=s["seed"], response="",
-        finish_reason="error", n_images=len(b.images), error=reason, status="error", attempts=0)
+        finish_reason="error", n_images=len(b.images), error=reason, status="error", attempts=0,
+        table_status=_table_status(b))
 
 
 def _run_chunk(llm, inputs: list[BuiltInput], imgs: list[tuple[list[bytes], list[list[int]]]], s: dict,
@@ -279,5 +285,6 @@ def _run_chunk(llm, inputs: list[BuiltInput], imgs: list[tuple[list[bytes], list
             output_tokens=r.output_tokens, n_images=len(b.images),
             pred_old=pred_old(r.text) if not err else None,
             pred_new=pred_new(r.text) if not err else None, error=err,
-            status=verifier_status(r.text, err), attempts=n, image_sizes=sz))
+            status=verifier_status(r.text, err), attempts=n, image_sizes=sz,
+            table_status=_table_status(b)))
     return outs

@@ -298,6 +298,7 @@ def test_g1_t0_config_loads():
     assert {s["name"]: s["temperature"] for s in v["samples"]}["t0"] == 0.0
     assert c["b0"]["temperature"] == 0.0 and "table4_qwen7b_t0/original" in c["b0"]["raw_json"]
     assert c["eval"]["reference"] == "B0" and c["experiment"] == "x1_khoa_g1_t0"
+    assert c["eval"]["exclude_claims_file"] == "configs/experiments/x1_khoa_g1_t0_exclude.txt"
     assert v["engine"]["cpu_offload_gb"] == 7 and v["max_model_len"] == 45056   # kế thừa cấu hình máy Khoa
 
 

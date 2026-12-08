@@ -24,7 +24,8 @@ from sciverx.m1_prepare import tables_path, units_path, work_dir
 from sciverx.m3_retrieve.retrieve import PaperIndex
 from sciverx.pipeline import run_claim
 from sciverx.schemas import ClaimInput, EvidenceUnit, OracleEvidenceLocator, TableRecord, VerifierOutput
-from sciverx.utils.io import read_jsonl, write_jsonl
+from sciverx.utils.claim_list import check_locked, exclude_file_info
+from sciverx.utils.io import read_json, read_jsonl, write_jsonl
 from sciverx.utils.manifest import build_manifest, find_or_make_run_id, open_run_dir, update_manifest
 from sciverx.verifier.build_inputs import BuiltInput, build_oracle
 from sciverx.verifier.run_vllm import EngineFatal, preprocess_image, run_samples
@@ -78,6 +79,15 @@ def run_verify(cfg: dict, args, llm=None, count: Callable[[str], int] | None = N
                load_image=preprocess_image) -> int:
     vcfg = cfg["verifier"]
     claims = filter_claims(read_jsonl(work_dir(cfg) / "claims_input.jsonl", ClaimInput), cfg)
+    # Danh sách loại chốt trước: kiểm TRƯỚC khi nạp model; sha256 khóa vào manifest khi mở lượt chạy
+    try:
+        excl_info = exclude_file_info(cfg)
+    except FileNotFoundError as exc:
+        print(f"[verify] {exc}; lập và commit danh sách loại trước khi chạy (xem config)")
+        return 2
+    if excl_info is not None and excl_info["git_committed"] is False:
+        print(f"[verify] CẢNH BÁO: {excl_info['path']} chưa commit hoặc có thay đổi chưa commit; "
+              "commit trước khi chạy để có mốc thời gian chốt danh sách")
     if llm is None:  # pragma: no cover - GPU
         from sciverx.verifier.run_vllm import VllmClient
         llm = VllmClient(vcfg["model"], vcfg.get("max_model_len", 32768), vcfg.get("limit_mm_per_prompt"),
@@ -93,6 +103,10 @@ def run_verify(cfg: dict, args, llm=None, count: Callable[[str], int] | None = N
     exp = cfg.get("experiment", "verify")
     run_id = find_or_make_run_id(cfg["paths"]["outputs"], exp, cfg["split"], cfg)
     run_dir = Path(open_run_dir(cfg["paths"]["outputs"], build_manifest(run_id, cfg, [c.claim_id for c in claims])))
+    msg = check_locked(read_json(run_dir / "manifest.json"), excl_info)
+    if msg:
+        print(f"[verify] {msg}; không chạy tiếp")
+        return 2
     system = vcfg.get("system", "P0")
     started = time.monotonic()
     counts: Counter = Counter()
