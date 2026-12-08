@@ -263,6 +263,8 @@ class VerifierOutput(Record):
     status: Literal["ok", "parse_error", "empty", "error"] = "ok"
     attempts: int = 1                       # số lần gọi model cho request này (gồm retry)
     image_sizes: list[list[int]] = []       # [rộng, cao] của từng ảnh sau tiền xử lý
+    # item_id → status của bảng đưa dạng chữ (ok | gold_unavailable | error…); rỗng nếu chỉ có ảnh
+    table_status: dict[str, str] = {}
 
 
 class RunManifest(Record):
@@ -283,3 +285,5 @@ class RunManifest(Record):
     error_counts: dict[str, int] = {}
     # engine vLLM (V0/V1), dtype, max_model_len, tensor_parallel_size… đọc lúc chạy
     runtime: dict = {}
+    # danh sách loại chốt trước (eval.exclude_claims_file): path, sha256, n_claims, git_committed
+    exclude_claims_file: dict | None = None

@@ -109,6 +109,15 @@ def test_report_uses_preregistered_exclusions_and_keeps_all_claims_row(mini_sciv
     main = rep["compare"]["G1_vs_B0/pred_new"]["b0~t0"]
     full = rep["compare"]["G1_vs_B0/pred_new/all_claims"]["b0~t0"]
     assert full["n"] == main["n"] + 1 and main["n_excluded"] == 1 and full["n_excluded"] == 0
+    assert main["n_excluded_prereg"] == 1 and main["n_excluded_error"] == 0
+    # "Δ giữ lỗi" của dòng chính chỉ giữ lại claim lỗi chạy, KHÔNG gộp lại claim chốt loại
+    assert main["acc_b_keep"] == pytest.approx(main["acc_b"]) and main["diff_keep"] == pytest.approx(main["diff"])
+    outs = [json.loads(x) for x in (run_dir / "G1" / "verifier_outputs.jsonl").read_text(encoding="utf-8").splitlines()]
+    status = {o["claim_id"]: o["table_status"] for o in outs}
+    assert status["validation-4"] == {"2": "gold_unavailable"} and status["validation-0"] == {"1": "ok"}
+    man = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
+    assert man["exclude_claims_file"]["sha256"] == rep["exclude_claims_file"]["sha256"]
+    assert man["exclude_claims_file"]["n_claims"] == 1
     md = (run_dir / "eval" / "verdict_report.md").read_text(encoding="utf-8")
     assert "Phân tích chính loại thêm 1 claim" in md and "G1_vs_B0/pred_new/all_claims" in md
 
@@ -146,3 +155,53 @@ def test_exclude_candidates_script_writes_list_report_can_read(mini_sciver, tmp_
     assert mod.main(["--config", str(cfg_file), "--out", str(out)]) == 0
     assert load_claim_list(out, "validation") == ["validation-2", "validation-4"]
     assert "auto: table 2: missing" in out.read_text(encoding="utf-8")
+
+
+def _run_verify(cfg):
+    return cli.resolve_stage("verify")(cfg, argparse.Namespace(), llm=ScriptedLLM(responder=responder),
+                                       count=wc, load_image=lambda p: b"")
+
+
+def test_verify_stops_before_model_when_exclude_file_missing(mini_sciver, tmp_path):
+    cfg = _report_cfg(mini_sciver, tmp_path, tmp_path / "chua_lap.txt")
+    assert _run_verify(cfg) == 2
+    assert not (tmp_path / "o").exists() or not any((tmp_path / "o").iterdir())
+
+
+def test_exclude_list_changed_after_run_is_rejected(mini_sciver, tmp_path):
+    ex = tmp_path / "exclude.txt"
+    ex.write_text("4\n", encoding="utf-8")
+    cfg = _report_cfg(mini_sciver, tmp_path, ex)
+    assert _run_verify(cfg) == 0
+    assert cli.resolve_stage("b0-import")(cfg, argparse.Namespace()) == 0
+    ex.write_text("4\n0  # thêm sau khi đã thấy kết quả\n", encoding="utf-8")
+    assert cli.resolve_stage("report")(cfg, argparse.Namespace()) == 2      # report từ chối
+    assert _run_verify(cfg) == 2                                            # chạy tiếp cũng từ chối
+    ex.write_text("4\n", encoding="utf-8")                                  # trả lại đúng nội dung đã khóa
+    assert cli.resolve_stage("report")(cfg, argparse.Namespace()) == 0
+
+
+def test_empty_exclude_list_is_still_locked_and_reported(mini_sciver, tmp_path):
+    ex = tmp_path / "exclude.txt"
+    ex.write_text("# đã kiểm H2, không loại claim nào\n", encoding="utf-8")
+    cfg = _report_cfg(mini_sciver, tmp_path, ex)
+    assert _run_verify(cfg) == 0
+    assert cli.resolve_stage("b0-import")(cfg, argparse.Namespace()) == 0
+    assert cli.resolve_stage("report")(cfg, argparse.Namespace()) == 0
+    run_dir = next((tmp_path / "o").iterdir())
+    rep = json.loads((run_dir / "eval" / "verdict_report.json").read_text(encoding="utf-8"))
+    assert rep["exclude_list_declared"] is True and rep["excluded_preregistered"] == []
+    assert rep["exclude_claims_file"]["n_claims"] == 0 and len(rep["exclude_claims_file"]["sha256"]) == 64
+    assert "G1_vs_B0/pred_new/all_claims" in rep["compare"]
+    md = (run_dir / "eval" / "verdict_report.md").read_text(encoding="utf-8")
+    assert "Phân tích chính loại thêm 0 claim" in md
+
+
+def test_check_locked_messages():
+    from sciverx.utils.claim_list import check_locked
+    info = {"sha256": "a" * 64}
+    assert check_locked({}, None) is None
+    assert check_locked({"exclude_claims_file": info}, info) is None
+    assert "đã đổi" in check_locked({"exclude_claims_file": info}, {"sha256": "b" * 64})
+    assert "không khai báo" in check_locked({"exclude_claims_file": info}, None)
+    assert "không chứng minh" in check_locked({}, info)

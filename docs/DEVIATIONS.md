@@ -86,7 +86,8 @@ SPEC tách hai môi trường (`sciver` với vLLM, `docling`) để tránh xung
 
 Một số bảng bằng chứng có `table_html` rỗng, mất hàng tiêu đề, chỉ là bảng con, hoặc không có bản ghi G0 (báo cáo 70 claim sai, mục 7.4: ví dụ claim 187, 486, 688, 825 không có G0). Ảnh của các bảng này vẫn đủ số, nên so G1 với Original (đưa ảnh) trên các claim đó là không công bằng với G1.
 
-- Thiếu bản ghi bảng không còn làm dừng cả lượt chạy: `build_oracle` đưa `[EMPTY TABLE - extraction failed]` như với bảng rỗng và ghi `status: gold_unavailable`.
-- Phân tích chính của G1 loại các claim trong `eval.exclude_claims_file`. File này lập trước khi chạy G1: lọc tự động bằng `scripts/g1_exclude_candidates.py` (thiếu, status khác ok, rỗng, không có tiêu đề), rồi bổ sung sau khi kiểm tay H2. File phải được commit trước lượt chạy G1; báo cáo ghi sha256 của file.
-- Báo cáo in thêm dòng `/all_claims` (mọi claim, chỉ loại claim lỗi chạy) để thấy bảng lỗi kéo G1 xuống bao nhiêu. Kết luận chỉ dùng dòng chính.
+- Phòng thủ: nếu thiếu hẳn bản ghi bảng (bước gold vốn đã ghi bản ghi `gold_unavailable` cho bảng rỗng, nên với dữ liệu thật trường hợp này không xảy ra), `build_oracle` đưa `[EMPTY TABLE - extraction failed]` thay vì dừng cả lượt chạy.
+- Mỗi dòng `verifier_outputs.jsonl` ghi `table_status` (trạng thái từng bảng chữ đã đưa model), để biết claim nào chạy với bảng rỗng.
+- Phân tích chính của G1 loại các claim trong `eval.exclude_claims_file`. File này lập trước khi chạy G1: lọc tự động bằng `scripts/g1_exclude_candidates.py` (thiếu, status khác ok, rỗng, không có tiêu đề), rồi bổ sung sau khi kiểm tay H2. File phải được commit trước lượt chạy G1 (script dừng nếu chưa commit). sha256 của file được khóa vào `manifest.json` khi mở lượt chạy; `verify` và `report` từ chối nếu file đổi sau đó. File rỗng nhưng có khai báo vẫn được khóa và vẫn in dòng `/all_claims`.
+- Báo cáo in thêm dòng `/all_claims` (mọi claim, chỉ loại claim lỗi chạy) để thấy bảng lỗi kéo G1 xuống bao nhiêu. Kết luận chỉ dùng dòng chính. Báo cáo tách `n_excluded_prereg` (chốt trước) và `n_excluded_error` (lỗi chạy).
 - Không sửa tay bảng chữ cho phân tích chính. Nếu cần, làm thành một biến thể riêng ("G1 sửa tay").

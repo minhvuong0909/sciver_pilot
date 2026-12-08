@@ -88,7 +88,14 @@ case "$STEP" in
     ;;
   g1|img)
     cond=$(echo "$STEP" | tr a-z A-Z)
-    step "5. Chạy $cond (291 claim × 3 seed, T=1.0)"
+    # Danh sách loại chốt trước (eval.exclude_claims_file): phải có và đã commit trước khi chạy GPU
+    EXCL=$(python -c "import sys; from sciverx.config import load_config; print((load_config(sys.argv[1]).get('eval') or {}).get('exclude_claims_file') or '')" "$CFG") || exit 1
+    if [ -n "$EXCL" ]; then
+      [ -f "$EXCL" ] || { echo "Thiếu $EXCL: lập danh sách loại (scripts/g1_exclude_candidates.py + kiểm tay H2) rồi commit"; exit 2; }
+      git ls-files --error-unmatch "$EXCL" >/dev/null 2>&1 && git diff --quiet HEAD -- "$EXCL" \
+        || { echo "$EXCL chưa commit hoặc có thay đổi chưa commit; commit trước khi chạy $cond"; exit 2; }
+    fi
+    step "5. Chạy $cond (T và số lượt theo config)"
     verify_resilient "$CFG" --conditions "$cond" || exit 3     # cùng run_id với lượt chạy đầy đủ
     echo "Nhớ đưa lên repo: CSV kết quả từng claim, verifier_requests.jsonl, manifest.json, log (Giai đoạn 5)"
     ;;
