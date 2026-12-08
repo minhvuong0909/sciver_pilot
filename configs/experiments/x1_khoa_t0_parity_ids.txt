@@ -1,0 +1,23 @@
+# X1 bước 4b: chạy thử T=0 trên 20 claim, so với Original T=0 (cột agree của dòng t0~b0 >= 0,95).
+# 15 claim ảnh lớn nhất (token_counts/x1_khoa_t1_IMG_largest_images.txt, prep commit 22fb519);
+# validation-594 không thuộc 291 claim bảng nên không có; 5 claim ngẫu nhiên (random.Random(2026)).
+validation-967  # ảnh lớn
+validation-683  # ảnh lớn
+validation-800  # ảnh lớn
+validation-403  # ảnh lớn
+validation-181  # ảnh lớn
+validation-484  # ảnh lớn
+validation-768  # ảnh lớn
+validation-969  # ảnh lớn
+validation-137  # ảnh lớn
+validation-658  # ảnh lớn
+validation-915  # ảnh lớn
+validation-688  # ảnh lớn
+validation-763  # ảnh lớn
+validation-701  # ảnh lớn
+validation-764  # ảnh lớn
+validation-104  # ngẫu nhiên
+validation-124  # ngẫu nhiên
+validation-378  # ngẫu nhiên
+validation-824  # ngẫu nhiên
+validation-857  # ngẫu nhiên
