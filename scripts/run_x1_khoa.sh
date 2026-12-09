@@ -84,7 +84,8 @@ case "$STEP" in
     verify_resilient "$PARITY_CFG" --claims "$IDS" || exit $?
     python -m sciverx b0-import --config "$PARITY_CFG" --claims "$IDS" || exit 1
     python -m sciverx report --config "$PARITY_CFG" --claims "$IDS"
-    echo "Đạt khi: không sập, không câu trả lời rỗng, cột 'agree' của dòng t0~b0 ≥ 0,95"
+    echo "Đạt khi: không sập, không câu trả lời rỗng, và IMG không lệch Original nhiều hơn mức code gốc tự lệch"
+    echo "(chạy lại code gốc trên cùng claim, McNemar p ≥ 0,05; xem đầu $PARITY_CFG). KHÔNG dùng ngưỡng agree ≥ 0,95"
     ;;
   g1|img)
     cond=$(echo "$STEP" | tr a-z A-Z)

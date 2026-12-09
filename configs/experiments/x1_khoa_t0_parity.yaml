@@ -1,6 +1,15 @@
 # Chạy thử kiểm đối xứng ở mức model (kế hoạch X1 bước 4b), TEMPERATURE 0.
-# Ở T=1 không kiểm được (hai lần chạy code gốc chỉ trùng 55% kết luận); ở T=0 model gần như
-# tất định, nên IMG của pipeline phải trùng kết luận với Original T=0 của Khoa ở ≥ 95% claim.
+# Ở T=1 không kiểm được (hai lần chạy code gốc chỉ trùng 55% kết luận). Ở T=0 trên máy Khoa cũng
+# KHÔNG tất định: chạy lại code gốc trên 20 claim parity chỉ trùng 17/20 với Table 4. Vì vậy bỏ
+# ngưỡng cố định "agree ≥ 0,95" (sửa 09/12/2026, docs/DEVIATIONS.md mục "Tiêu chí parity X1").
+# Đạt khi đủ cả ba:
+#   1. parity-check CPU: prompt chữ và ảnh trùng code gốc ở mọi claim (STEP=prep; đã đạt 291/291);
+#   2. lượt chạy thử không sập, không có câu trả lời rỗng;
+#   3. sàn nhiễu: chạy lại code gốc (run_full.py, tham số Table 4, T=0) trên cùng danh sách claim.
+#      Với từng claim ghi IMG có lệch kết luận với Table 4 không, và lần chạy lại có lệch không.
+#      McNemar chính xác trên hai cột đó: p ≥ 0,05 (IMG không lệch nhiều hơn mức code gốc tự lệch).
+#      Báo kèm agree(IMG, chạy lại) và agree(chạy lại, Table 4).
+# Mức model chỉ bắt lỗi thô (vd prompt hỏng làm agree ~50%); bằng chứng chính là mục 1.
 # Chạy với danh sách claim chọn lọc:
 #   python -m sciverx verify --config configs/experiments/x1_khoa_t0_parity.yaml --claims <ids.txt>
 #   python -m sciverx b0-import --config ... --claims <ids.txt>
