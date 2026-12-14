@@ -1,0 +1,39 @@
+# X1 bước 1 trên MÁY GPU THUÊ (Linux, NVIDIA ≥ 40 GB, vd A100 40/80 GB, L40S 48 GB), TEMPERATURE 0.
+# Cùng câu hỏi với x1_khoa_g1_t0.yaml: bảng chuẩn dạng chữ (G1) có giúp verifier hơn ảnh bảng không?
+# Khác x1_khoa_g1_t0.yaml: mọi lượt được so đều chạy lại trên chính máy thuê; KHÔNG dùng kết quả
+# máy Khoa (Original T=0 = 75,9%) làm mốc, chỉ dùng nó để kiểm máy thuê có chạy đúng không.
+#   B0  = code SciVer gốc (third_party/SciVer @ 0a97282), ảnh bảng, T=0, chạy bằng
+#         scripts/b0_run_sciver.py (gọi đúng generate_response của SciVer; chỉ đổi temperature).
+#   G1  = pipeline, S-oracle, bảng chuẩn dạng chữ đã chuẩn hóa, T=0, 1 lượt (kết quả chính).
+#   IMG = pipeline, S-oracle, ảnh bảng, T=0, chỉ chạy trên 20 claim parity (x1_cloud_t0_parity.yaml).
+#
+# Giữ y như lượt Original T=0 của Khoa (tham số sinh): model Qwen2.5-VL-7B-Instruct @ cc594898,
+#   prompt CoT gốc, temperature 0, max_tokens 10240, không seed ở B0, 291 claim bảng, prep cũ.
+# Không chép (chỉ để vừa card 16 GB): cpu_offload_gb, gpu_memory_utilization 0.86, max_num_seqs 16,
+#   patches WSL/sm_120, vLLM 0.10.2. Máy thuê dùng vLLM 0.9.0.1 như paper (requirements-gpu.txt).
+#
+# Chạy: xem docs/x1_cloud/README.md. Tóm tắt (từ thư mục gốc repo):
+#   STEP=check  bash scripts/run_x1_cloud.sh   # môi trường, dữ liệu prep (sha256), danh sách loại
+#   STEP=b0     bash scripts/run_x1_cloud.sh   # code gốc T=0 trên 291 claim
+#   STEP=parity bash scripts/run_x1_cloud.sh   # code gốc chạy lại + IMG trên 20 claim parity
+#   STEP=g1     bash scripts/run_x1_cloud.sh   # G1 T=0 trên 291 claim
+#   STEP=report bash scripts/run_x1_cloud.sh   # so G1 với B0 cùng máy
+#
+# Tiêu chí "G1 thắng": như x1_khoa_g1_t0.yaml (chốt trước khi chạy): pred_new (chặt v2); McNemar
+#   chính xác p < 0,05 VÀ CI 95% bootstrap theo bài (1.000 lần, seed 2026) không chứa 0; claim lỗi
+#   chạy ở bất kỳ bên nào bị loại khỏi cả hai bên; claim trong eval.exclude_claims_file (H2, 72
+#   claim) bị loại khỏi phân tích chính, dòng "/all_claims" chỉ báo kèm. Chênh nhỏ hơn mức phát
+#   hiện được: ghi "chưa kết luận được".
+base: x1_gpu_img_g1.yaml
+experiment: x1_cloud_g1_t0
+verifier:
+  table_conditions: [G1]
+  sample_names: [t0]                        # T=0, 1 lượt
+  max_model_len: 45056                      # như lượt của Khoa; prompt dài nhất trên 291 claim ~13.400 token
+  revision: cc594898137f460bfe9f0759e9844b3ce807cfb5   # bản B0 cũng nạp (b0_run_sciver.py --revision)
+b0:
+  raw_json: outputs/b0_cloud/t0_run1/Qwen2.5-VL-7B-Instruct.json   # do STEP=b0 ghi trên máy thuê
+  temperature: 0.0
+eval:
+  reference: B0                             # so G1 với code gốc, cùng máy, cùng T=0, cùng claim
+  exclude_claims_file: configs/experiments/x1_khoa_g1_t0_exclude.txt   # H2, không phụ thuộc máy

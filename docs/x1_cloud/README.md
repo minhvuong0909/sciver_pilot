@@ -1,0 +1,65 @@
+# X1 bước 1 trên máy GPU thuê (T=0)
+
+Câu hỏi như X1 bước 1 trên máy Khoa: đưa bảng chuẩn dạng chữ (G1) có giúp Qwen2.5-VL-7B kiểm
+chứng đúng hơn đưa ảnh bảng không. Khác: **mọi lượt được so đều chạy trên chính máy thuê**. Kết
+quả của máy Khoa (Original T=0 = 75,9% trên 291 claim) không dùng làm mốc, chỉ dùng để kiểm máy
+thuê có chạy đúng không.
+
+| Lượt | Code | Số claim | Vai trò |
+| --- | --- | --- | --- |
+| B0 lượt 1 | SciVer gốc @ `0a97282`, ảnh bảng, T=0 | 291 | Mốc so sánh |
+| B0 lượt 2 | như trên | 20 (parity) | Đo code gốc tự lệch bao nhiêu |
+| IMG | pipeline, ảnh bảng, T=0 | 20 (parity) | Parity: pipeline tương đương code gốc |
+| G1 | pipeline, bảng chữ, T=0 | 291 | Kết quả chính |
+
+## Tham số
+
+Giữ y như lượt Original T=0 của Khoa (`results/table4_qwen7b_t0/original/run_meta.json`):
+Qwen2.5-VL-7B-Instruct @ `cc594898`, prompt CoT gốc, temperature 0, `max_tokens` 10240, không
+seed ở B0, 291 claim bảng, dữ liệu prep cũ, danh sách loại H2 (72 claim).
+
+Không chép (chỉ để vừa card 16 GB của Khoa): `cpu_offload_gb`, `gpu_memory_utilization`,
+`max_num_seqs`, vá WSL/sm_120, vLLM 0.10.2. Máy thuê dùng vLLM 0.9.0.1 như paper.
+
+B0 chạy bằng `scripts/b0_run_sciver.py`: gọi đúng `generate_response` của SciVer (như `main.py`),
+một lần cho cả tập, chỉ thêm `temperature=0` (main.py luôn dùng 1.0) và ghim `revision` của model.
+
+## Máy
+
+Linux, GPU NVIDIA từ 40 GB (A100 40/80 GB, L40S 48 GB), ổ đĩa khoảng 100 GB, có Internet.
+
+## Cài đặt (một lần)
+
+```bash
+git clone <repo sciver_pilot> && cd sciver_pilot && git checkout <commit đã chốt>
+bash scripts/setup_gpu.sh                 # conda env "sciver", vLLM 0.9.0.1, model, repo SciVer gốc
+conda activate sciver && pip install -e .
+python scripts/download_sciver_val.py --root data/raw/SciVer --images
+tar -xzf prep_ketqua.tar.gz data/processed/validation   # dữ liệu prep cũ; KHÔNG chạy lại prep
+```
+
+## Chạy
+
+```bash
+STEP=check  bash scripts/run_x1_cloud.sh   # in phiên bản, GPU, sha256 dữ liệu prep; kiểm danh sách loại; parity-check CPU
+STEP=b0     bash scripts/run_x1_cloud.sh   # code gốc T=0, 291 claim
+STEP=parity bash scripts/run_x1_cloud.sh   # code gốc lượt 2 + IMG trên 20 claim; in PASS/FAIL
+STEP=g1     bash scripts/run_x1_cloud.sh   # chỉ chạy khi parity PASS
+STEP=report bash scripts/run_x1_cloud.sh
+```
+
+Kiểm sau từng bước:
+
+- `check`: sha256 của `tables/G1.jsonl` khớp file log H2; parity-check 291/291.
+- `b0`: tỉ lệ đúng của B0 trên 291 claim (xem ở `report`) gần 75,9% của máy Khoa; lệch hơn
+  khoảng 5 điểm thì dừng lại xem cài đặt.
+- `parity`: dòng cuối `PASS`. `FAIL` thì dừng, không chạy G1.
+- `report`: `outputs/runs/<run_id>/eval/verdict_report.md`, dòng `G1_vs_B0/pred_new`.
+
+## Gửi lại
+
+- `outputs/b0_cloud/` (kết quả và `run_meta.json` của B0 hai lượt);
+- `outputs/runs/*x1_cloud_g1_t0*/` và `outputs/runs/*x1_cloud_t0_parity*/`;
+- `logs/x1_cloud_*.log`.
+
+Sau đó ghi vào `docs/DEVIATIONS.md`: loại GPU, phiên bản vLLM, torch, transformers thật của máy thuê.
