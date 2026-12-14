@@ -53,6 +53,21 @@ Kiểm trên toàn bộ 2.590 bảng của 405 bài:
 
 BM25 trên kho G1, 291 claim, `k_units = 50`: Hit@1 0,83 · Hit@3 0,96 · Recall@3 0,75 · VisualComplete@3 0,70 · TextRecall@3 0,78 · MRR 0,90. VisualComplete@3 của parallel/sequential chỉ ~0,47 (cần hai bảng). Dense và hybrid chưa chạy (cần torch + sentence-transformers).
 
+## Kiểm tay H2: bảng chữ G1 so với ảnh (X1 bước 1)
+
+- Phạm vi: 315 bảng bằng chứng của 291 claim bảng validation (không phải 154 dòng của
+  `gold_audit.csv`, trong đó chỉ 29 là bảng bằng chứng). Dữ liệu prep ở commit `22fb519`.
+- File kết quả: `h2_kiem_bang_chung.csv`, nhận 14/12/2026,
+  sha256 `185d6e6e9f8c578ea23ef89cb3c32359429ca56decd172e39b0c8bda45d875b8` (không commit, lưu ngoài repo).
+- Kết luận: Khớp 239, Sai 73, Sai nhẹ 2, Không kiểm được 1. Lỗi nhiều nhất: ô có công thức hoặc
+  ký hiệu toán bị rỗng (`mat_so`, 46 bảng); dấu ± hoặc gạch nối khoảng bị mất làm hai số dính
+  nhau (`dinh_pm` 6, `dinh_khoang` 2); bảng chữ là bảng khác (`sai_bang` 6); mất tiêu đề (7).
+- Ca biên: claim 445 (`>1000` thành `1000`) và 191 (ảnh hỏng) loại; claim 683 (thừa `\hdashline`) giữ.
+- Danh sách loại: `configs/experiments/x1_khoa_g1_t0_exclude.txt`, 72/291 claim, còn 219.
+  Bản gốc T=0 (máy Khoa) đúng 74,3% trên claim bị loại, 76,5% trên claim giữ lại.
+- Chưa làm rõ: 10 bảng ghi "Khớp" nhưng có số trong `table_html` mất ở bảng chữ (#9, 17, 18,
+  19, 20, 22, 24, 29, 30, 34); cách kiểm "OCR/xem tay" chưa tách bảng nào xem tay.
+
 ## Môi trường đã chạy
 
 Windows 11, không GPU, `.venv` Python 3.12: torch 2.15.0+cpu, sentence-transformers 6.3.0, docling 2.150.0, transformers (tokenizer). Docling trên PDF: ~25–60 giây/bài trên CPU. API `DocumentConverter` + `PdfFormatOption`, `TableItem.caption_text`, `export_to_html`, `prov[0].page_no` đã chạy thật.

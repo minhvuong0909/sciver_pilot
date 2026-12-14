@@ -1,0 +1,80 @@
+# Claim loại khỏi phân tích chính của G1 (X1 bước 1), theo kiểm tay H2: 72/291 claim.
+# Nguồn: h2_kiem_bang_chung.csv (315 bảng bằng chứng, nhận 14/12/2026),
+#   sha256 185d6e6e9f8c578ea23ef89cb3c32359429ca56decd172e39b0c8bda45d875b8.
+# Quy tắc: claim bị loại khi có ít nhất một bảng bằng chứng mà bảng chữ G1 không dùng được
+#   (kết luận "Sai"). Ca biên đã quyết: 2410.23893v3::1 (Sai nhẹ, claim 445) và
+#   2411.15351v1::2 (Không kiểm được, claim 191) loại; 2410.11716v1::2 (Sai nhẹ, claim 683:
+#   ký tự \hdashline thừa, số vẫn còn) giữ.
+# Mỗi dòng: claim, sau dấu # là bảng bị loại, loại lỗi và mô tả.
+validation-3  # 2410.16617v1::1 sai_bang: Ảnh: bảng Odds ratio Zika/chik; chữ: WAIC
+validation-11  # 2409.08851v1::1 mat_so: Toàn bộ hệ số Butcher rỗng
+validation-13  # 2410.19472v1::1 tieu_de_sai: Mất nhãn T_i, P0, C_i; số 4 → "04", 6.7 → "06.7"
+validation-25  # 2409.01988v1::3 tieu_de_sai: Mất tiêu đề R=0.25 / R=0.1, hai nhóm Train/Val/Test không phân biệt được
+validation-27  # 2409.15951v1::2 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-29  # 2410.20797v1::1 dinh_pm: 42 ô dính ± (87.53±0.21% → 87.530.21%)
+validation-36  # 2411.00049v1::1 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-46  # 2411.17640v1::4 mat_so: Cột t_calc, t_real, TTV, σ rỗng
+validation-48  # 2411.01960v1::3 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-57  # 2411.00249v1::2 tieu_de_sai: " clusters>5" và "<5" thành cùng " clusters5"
+validation-78  # 2409.10604v4::2 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-85  # 2410.21350v1::7 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-88  # 2411.06286v1::1 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-124  # 2410.10672v1::11 sai_bang: Ảnh: bảng Matrix Entropy theo cỡ GPT; chữ: Table 13 danh sách prompt
+validation-127  # 2409.17201v2::3 tieu_de_sai: Mất tiêu đề 3 cột số
+validation-136  # 2410.23893v3::2 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-146  # 2409.00140v1::3 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-154  # 2409.15313v1::6 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-156  # 2411.03788v1::3 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-169  # 2409.13873v1::2 tieu_de_sai: Mất nhãn hàng β1, σy, μ... và tiêu đề n=100 / n=500
+validation-176  # 2411.16012v1::1 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-187  # 2410.20421v1::3 bang_rong: Bảng chữ rỗng ([EMPTY TABLE]); ảnh có đủ số
+validation-191  # 2411.15351v1::2 anh_hong: ảnh hỏng, không xác nhận được bảng chữ (quyết định: loại)
+validation-206  # 2411.10959v1::3 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-210  # 2411.16312v1::3 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-217  # 2411.06609v1::1 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-223  # 2409.08201v2::1 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-224  # 2409.00471v2::2 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-227  # 2410.01912v1::2 sai_bang: Ảnh: bảng FID/IS sinh ảnh; chữ: (a) Reconstruction rFID
+validation-230  # 2409.02251v1::1 tieu_de_sai: Mất tiêu đề θ_train, θ_test; thừa 1 hàng rỗng
+validation-248  # 2411.01443v2::4 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-301  # 2411.16012v1::7 mat_so: ~200 số trong ảnh, bảng chữ rỗng
+validation-308  # 2411.12115v1::2 dinh_pm: 84 ô dính ±
+validation-325  # 2410.03505v1::3 mat_so: Accuracy và PSNR rỗng hết
+validation-326  # 2411.14355v1::1 dinh_khoang: Khoảng giá trị bị dính (vd 36.7–37.3 → 36.737.3)
+validation-331  # 2411.04941v1::1 dinh_khoang: Khoảng giá trị bị dính (vd 36.7–37.3 → 36.737.3)
+validation-347  # 2409.08851v1::1 mat_so: Toàn bộ hệ số Butcher rỗng
+validation-350  # 2410.13376v1::3 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-370  # 2411.18243v1::1 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-371  # 2410.13995v2::3 mat_so: Hai hàng Q-value rỗng (ký hiệu toán bị bỏ), ảnh có giá trị
+validation-377  # 2411.01960v1::1 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-383  # 2410.07836v3::4 sai_bang: Ảnh: FVD/Perplexity 3 task DMC; chữ: Table 5 Atari 26 game
+validation-387  # 2410.08847v2::2 mat_so: Cột Decrease chỉ còn "()"; mất tiêu đề y+, y-
+validation-411  # 2411.07273v2::2 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-435  # 2410.10672v1::11 sai_bang: Ảnh: bảng Matrix Entropy theo cỡ GPT; chữ: Table 13 danh sách prompt
+validation-438  # 2409.17201v2::3 tieu_de_sai: Mất tiêu đề 3 cột số
+validation-445  # 2410.23893v3::1 so_sai_nhe: ">1000" thành "1000" làm đổi nghĩa số (quyết định: loại)
+validation-454  # 2409.00140v1::3 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-472  # 2409.00768v1::7 sai_bang: Ảnh: Table 7 theo Quality(%)/Blockiness; chữ: Table 8 LSDIR Images
+validation-486  # 2410.20421v1::3 bang_rong: Bảng chữ rỗng ([EMPTY TABLE]); ảnh có đủ số
+validation-487  # 2411.05867v1::3 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-494  # 2411.06609v1::3 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-516  # 2411.03788v1::2 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số; 2411.03788v1::4 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-555  # 2409.11040v1::4 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-564  # 2410.04223v1::2 mat_cau_truc: Panel In-Context Learning và SFT/Llamole bị dồn thành 1 dòng mỗi panel
+validation-604  # 2411.00049v1::1 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số; 2411.00049v1::2 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-651  # 2410.21350v1::4 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số; 2410.21350v1::5 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-667  # 2411.03500v1::5 thua_bang_khac: Thêm bảng Indexed Columns không có trong ảnh
+validation-688  # 2411.14034v1::4 bang_rong: Bảng chữ rỗng ([EMPTY TABLE]); ảnh có đủ số; 2411.14034v1::2 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-694  # 2410.22938v2::1 dinh_pm: 15 ô cột DiffLight dính ±; 2410.22938v2::2 dinh_pm: 17 ô cột DiffLight dính ±
+validation-718  # 2411.03359v1::3 thua_bang_khac: Thêm bảng "Shot" (panel khác) sau bảng đúng; 2411.03359v1::6 sai_bang: Ảnh: ID Accuracy 1-shot/16-shot; chữ: Table 5 OOD few-shot
+validation-723  # 2411.16012v1::4 mat_so: Gần hết giá trị Gaia DR2/DR3 rỗng; 2411.16012v1::5 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-745  # 2409.06439v1::3 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-763  # 2411.12115v1::1 dinh_pm: 210 ô dính ±; 2411.12115v1::3 dinh_pm: 78 ô dính ±
+validation-768  # 2411.14984v1::1 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số; 2411.14984v1::2 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-824  # 2411.06382v1::1 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-825  # 2409.06178v1::3 bang_rong: Bảng chữ rỗng ([EMPTY TABLE]); ảnh có đủ số
+validation-834  # 2411.14355v1::1 dinh_khoang: Khoảng giá trị bị dính (vd 36.7–37.3 → 36.737.3)
+validation-857  # 2409.18903v2::2 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số; 2409.18903v2::3 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-968  # 2409.13873v1::2 tieu_de_sai: Mất nhãn hàng β1, σy, μ... và tiêu đề n=100 / n=500; 2409.13873v1::3 tieu_de_sai: Như bảng trước: mất nhãn hàng và n=100/n=500
+validation-969  # 2410.21563v1::6 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số; 2410.21563v1::10 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
+validation-972  # 2411.03359v1::3 thua_bang_khac: Thêm bảng "Shot" (panel khác) sau bảng đúng; 2411.03359v1::6 sai_bang: Ảnh: ID Accuracy 1-shot/16-shot; chữ: Table 5 OOD few-shot
