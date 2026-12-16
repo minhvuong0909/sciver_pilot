@@ -63,3 +63,19 @@ Kiểm sau từng bước:
 - `logs/x1_cloud_*.log`.
 
 Sau đó ghi vào `docs/DEVIATIONS.md`: loại GPU, phiên bản vLLM, torch, transformers thật của máy thuê.
+
+## Chạy đủ 1.000 claim validation (`x1_cloud_full_t0.yaml`, sau bước trên)
+
+Cùng máy, cùng môi trường. Ba nhóm claim: chỉ bảng 291, bảng + biểu đồ 194, chỉ biểu đồ 515.
+G1 đưa bảng dạng chữ, biểu đồ vẫn là ảnh; claim chỉ biểu đồ nhận đúng prompt và ảnh như IMG
+(có test; IMG tương đương code gốc nhờ parity), nên chênh ở nhóm này chỉ là nhiễu. Đọc kết quả theo từng nhóm, không chỉ con số tổng.
+
+1. `CFG=configs/experiments/x1_cloud_full_t0.yaml STEP=prep bash scripts/run_x1_cloud.sh`
+   (CPU, ghi vào `data/processed_full/`, không đụng prep 291 claim đã khóa).
+2. Lập danh sách loại `configs/experiments/x1_cloud_full_t0_exclude.txt`: 72 claim của H2, cộng
+   claim bảng + biểu đồ có bảng chữ hỏng. Bảng của 194 claim này chưa kiểm H2: dùng
+   `scripts/review_g1_tables.py --config configs/experiments/x1_cloud_full_t0.yaml` và file
+   `data/processed_full/validation/exclude_candidates.txt`. Commit trước khi chạy G1.
+3. Cùng config: `STEP=check`, `STEP=b0`, `STEP=g1`, `STEP=report`. Không chạy lại parity.
+
+Thời gian: khoảng 3,4 lần lượt 291 claim cho mỗi lượt B0 và G1.

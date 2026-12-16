@@ -89,3 +89,61 @@ def test_cloud_run_script_is_valid_bash():
         subprocess.run([bash, "-n", str(ROOT / "scripts" / "run_x1_cloud.sh")], check=True)
     except FileNotFoundError:  # pragma: no cover - máy không có bash
         return
+
+
+# ------------------------------------------------------------------ đủ 1.000 claim validation
+
+def test_selection_modes_table_only_mixed_and_all(mini_sciver):
+    import pytest
+    from sciverx.data.loader import load_split
+    from sciverx.data.select import select_claims
+    rows = load_split(mini_sciver, "validation")                     # 5 claim: 3 chỉ bảng, 1 bảng+biểu đồ, 1 chỉ biểu đồ
+    ids = lambda **kw: [c.claim_id for c in select_claims(rows, "validation", **kw)[0]]   # noqa: E731
+    assert ids() == ["validation-0", "validation-2", "validation-4"]
+    assert ids(allow_mixed=True) == ["validation-0", "validation-2", "validation-3", "validation-4"]
+    assert ids(allow_mixed=True, include_no_table=True) == [f"validation-{i}" for i in range(5)]
+    with pytest.raises(ValueError):
+        select_claims(rows, "validation", include_no_table=True)
+
+
+def test_full_config_uses_own_prep_dir_all_claims_and_same_generation():
+    f = load_config(EXP / "x1_cloud_full_t0.yaml")
+    c = load_config(EXP / "x1_cloud_g1_t0.yaml")
+    assert f["paths"]["work"] == "data/processed_full" and c["paths"]["work"] == "data/processed"
+    assert f["paths"]["data_root"] == c["paths"]["data_root"]
+    assert f["selection"] == {"allow_mixed": True, "include_no_table": True}
+    assert c["selection"] == {"allow_mixed": False}
+    assert f["verifier"] == c["verifier"] and f["b0"]["temperature"] == 0.0
+    assert f["b0"]["raw_json"] != c["b0"]["raw_json"] and f["experiment"] == "x1_cloud_full_t0"
+    assert f["eval"]["exclude_claims_file"] == "configs/experiments/x1_cloud_full_t0_exclude.txt"
+
+
+def test_chart_only_claims_get_the_same_request_in_g1_and_img(mini_sciver, tmp_path):
+    import argparse
+    from sciverx import cli
+    from sciverx.llm import ScriptedLLM
+    from sciverx.m1_prepare.units import whitespace_counter as wc
+    from sciverx.schemas import VerifierRequest
+    from sciverx.utils.io import read_jsonl
+    from test_verify_stage import responder
+    cfg = {"split": "validation", "seed_global": 2026, "experiment": "t_full",
+           "paths": {"data_root": str(mini_sciver), "work": str(tmp_path / "w"), "outputs": str(tmp_path / "o")},
+           "selection": {"allow_mixed": True, "include_no_table": True},
+           "m1": {"gold": {"audit_random_n": 1}},
+           "verifier": {"setting": "S-oracle", "table_conditions": ["IMG", "G1"], "unified": False,
+                        "model": "mock", "max_tokens": 32, "samples": [{"name": "t0", "temperature": 0.0, "seed": 0}]}}
+    for pid in ("2409.00001v1", "2409.00002v2"):                     # bộ giả chỉ có ảnh bảng; thêm ảnh biểu đồ
+        (mini_sciver / "images" / f"{pid}_figure_1.png").write_bytes(b"\x89PNG fake chart")
+    for st in ("select", "sources", "gold", "normalize"):
+        assert cli.resolve_stage(st)(cfg, argparse.Namespace()) == 0
+    assert cli.resolve_stage("verify")(cfg, argparse.Namespace(), llm=ScriptedLLM(responder=responder), count=wc,
+                                       load_image=lambda p: b"") == 0
+    run_dir = next((tmp_path / "o").iterdir())
+    req = {cond: {r.claim_id: r for r in read_jsonl(run_dir / cond / "verifier_requests.jsonl", VerifierRequest)}
+           for cond in ("IMG", "G1")}
+    assert set(req["G1"]) == {f"validation-{i}" for i in range(5)}
+    chart_only = req["G1"]["validation-1"]
+    assert chart_only.text == req["IMG"]["validation-1"].text and chart_only.request_hash == req["IMG"]["validation-1"].request_hash
+    mixed = req["G1"]["validation-3"]                                 # biểu đồ vẫn là ảnh, bảng thành chữ
+    assert "Table content (as text):" in mixed.text and len(mixed.image_sha256) == 1
+    assert len(req["IMG"]["validation-3"].image_sha256) == 2
