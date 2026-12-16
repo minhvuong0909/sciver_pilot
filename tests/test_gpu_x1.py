@@ -81,6 +81,9 @@ def test_x1_end_to_end_with_mock_model(mini_sciver, tmp_path):
     assert g1_vs["t0"]["diff"] == 0.0 and g1_vs["t0"]["mcnemar_p"] == 1.0 and "ci_low" in g1_vs["t0"]
     md = (runs[0] / "eval" / "verdict_report.md").read_text(encoding="utf-8")
     assert "| B0 |" in md and "So với IMG" in md
+    by_ev = img["by_evidence"]
+    assert set(by_ev) == {"t1_s1", "t0"} and set(by_ev["t0"]) == {"table_only"}
+    assert "Theo loại bằng chứng" in md and "| B0 (b0) |" in md
 
 
 def test_report_without_outputs_returns_2(mini_sciver, tmp_path):

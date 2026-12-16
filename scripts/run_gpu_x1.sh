@@ -42,13 +42,15 @@ if mem < 23:
     print("CẢNH BÁO: GPU < 24 GB; có thể OOM với max_model_len 32768")
 PY
 pip install -q -e . >/dev/null
-DATA_ROOT=$(python -c "from sciverx.config import load_config; print(load_config('$CFG')['paths']['data_root'])")
-if [ ! -s "$DATA_ROOT/valset.json" ]; then
-  echo "Thiếu $DATA_ROOT/valset.json. Chạy: python scripts/download_sciver_val.py --root $DATA_ROOT --images"
+read -r DATA_ROOT WORK SPLIT SPLIT_FILE < <(python -c "
+from sciverx.config import load_config; from sciverx.data.loader import SPLIT_FILES
+c = load_config('$CFG'); print(c['paths']['data_root'], c['paths']['work'], c['split'], SPLIT_FILES[c['split']])")
+if [ ! -s "$DATA_ROOT/$SPLIT_FILE" ]; then
+  echo "Thiếu $DATA_ROOT/$SPLIT_FILE. Chạy: python scripts/download_sciver_val.py --root $DATA_ROOT --split $SPLIT --images"
   exit 1
 fi
 
-step "1. Chuẩn bị dữ liệu (CPU): chọn 291 claim, bảng chuẩn G0 → G1"
+step "1. Chuẩn bị dữ liệu (CPU): chọn claim theo selection trong $CFG, bảng chuẩn G0 → G1"
 for s in select sources gold normalize; do run python -m sciverx "$s" --config "$CFG"; done
 
 step "2. Đếm độ dài prompt (không cần GPU)"
@@ -68,12 +70,12 @@ step "4. Verify đầy đủ: IMG và G1 × 4 lượt (chạy tiếp được n�
 run python -m sciverx verify --config "$CFG"
 
 if [ "${SKIP_B0:-0}" != "1" ]; then
-  step "5. B0: code SciVer gốc trên đúng 291 claim"
+  step "5. B0: code SciVer gốc trên đúng tập claim đã chọn"
   [ -d "$SCIVER_DIR" ] || git clone https://github.com/QDRhhhh/SciVer "$SCIVER_DIR"
   (cd "$SCIVER_DIR" && git fetch -q --all && git checkout -q "$SCIVER_COMMIT" && echo "SciVer @ $(git rev-parse --short HEAD)")
   run python -m sciverx b0-subset --config "$CFG"
   # shellcheck disable=SC1091
-  source data/processed/validation/b0/paths.sh
+  source "$WORK/$SPLIT/b0/paths.sh"
   if [ -s "$RAW_JSON" ]; then
     echo "B0 đã có kết quả ($RAW_JSON), bỏ qua. Xóa file này nếu muốn chạy lại."
   else

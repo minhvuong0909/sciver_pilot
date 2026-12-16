@@ -1,0 +1,4 @@
+# X1 trên TOÀN BỘ test. Mỗi cấu hình frozen chạy đúng một lần (SPEC 5.4).
+# Chạy: CFG=configs/frozen/x1_full_test.yaml SKIP_SMOKE=1 bash scripts/run_gpu_x1.sh
+base: ../experiments/x1_full_val.yaml
+split: test

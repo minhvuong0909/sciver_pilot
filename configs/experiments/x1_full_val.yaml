@@ -1,0 +1,13 @@
+# X1 trên TOÀN BỘ validation (1.000 claim: bảng, bảng+biểu đồ, chỉ biểu đồ) thay vì 291 claim bảng.
+#   - Biểu đồ luôn đưa vào verifier dạng ảnh (build_oracle); chỉ phần bảng đổi IMG ↔ G1.
+#     Với claim chỉ có biểu đồ, IMG và G1 gửi cùng một prompt ảnh → so RQ1 phải tách theo
+#     loại bằng chứng (retrieval_metrics.evidence_kind), không gộp 1.000 claim.
+#   - Thư mục work riêng để KHÔNG ghi đè claims_input/ids/G1/b0 của lượt 291 claim.
+#   - Danh sách loại H2 (eval.exclude_claims_file) chỉ phủ 291 claim cũ: claim bảng mới chưa kiểm tay.
+# Chạy: CFG=configs/experiments/x1_full_val.yaml bash scripts/run_gpu_x1.sh
+base: x1_gpu_img_g1.yaml
+experiment: x1_full_val
+paths: {work: data/processed_full}
+selection: {allow_mixed: true, include_no_table: true}
+# Prompt dài nhất trên val ước tính 35.470 token (count-tokens) + max_tokens 10.240 = 45.710 > 32.768 mặc định.
+verifier: {max_model_len: 49152}

@@ -5,7 +5,8 @@
 - accuracy, macro-F1 từng lượt sinh (t0, t1_s1..3, b0); TB ± SD qua 3 seed; % nhất
   quán; accuracy bỏ phiếu đa số;
 - % ok / parse_error / empty / error, % bị cắt;
-- accuracy theo claim_type và theo nhãn (ở "lượt chính": t0, nếu không có thì b0).
+- accuracy theo claim_type và theo nhãn (ở "lượt chính": t0, nếu không có thì b0);
+- accuracy theo loại bằng chứng (table_only / table+chart / chart_only), cho từng lượt.
 So với điều kiện tham chiếu (mặc định IMG) trên CÙNG claim: McNemar chính xác và CI 95%
 bootstrap theo bài, cho từng "góc nhìn" chung (t0, từng seed, majority); B0 (một lượt,
 temperature 1.0, không seed) được so với từng lượt temperature 1.0 và với t0 của bên kia.
@@ -16,6 +17,7 @@ from __future__ import annotations
 from pathlib import Path
 from statistics import mean, pstdev
 
+from sciverx.evaluation.retrieval_metrics import evidence_kind
 from sciverx.evaluation.stats import cluster_bootstrap_diff, mcnemar_exact
 from sciverx.evaluation.verdict_metrics import accuracy_f1, condition_summary, majority
 from sciverx.schemas import GoldInfo, VerifierOutput
@@ -75,6 +77,7 @@ def summarize_condition(outputs: list[VerifierOutput], golds: dict[str, GoldInfo
         res["main_view"] = mv
         res["by_claim_type"] = _acc_by(v[mv], golds, lambda g: g.claim_type)
         res["by_label"] = _acc_by(v[mv], golds, lambda g: "Entailed" if g.label else "Refuted")
+        res["by_evidence"] = {name: _acc_by(p, golds, evidence_kind) for name, p in v.items()}
         out[use] = res
     return out
 
@@ -188,6 +191,16 @@ def to_markdown(rep: dict) -> str:
         row = [_p(n["by_claim_type"].get(t, {}).get("accuracy")) for t in types]
         lab = [_p(n["by_label"].get(k, {}).get("accuracy")) for k in ("Entailed", "Refuted")]
         L.append(f"| {name} ({n['main_view']}) | " + " | ".join(row + lab) + " |")
+    kinds = sorted({k for c in rep["conditions"].values()
+                    for groups in c["pred_new"]["by_evidence"].values() for k in groups})
+    L += ["\n### Theo loại bằng chứng (pred_new; pred_old trong ngoặc)\n",
+          "| Điều kiện (lượt) | " + " | ".join(kinds) + " |", "|---" * (len(kinds) + 1) + "|"]
+    for name, c in rep["conditions"].items():
+        for view, groups in c["pred_new"]["by_evidence"].items():
+            old = c["pred_old"]["by_evidence"].get(view, {})
+            row = [f"{_p(groups[k]['accuracy'])} ({_p(old.get(k, {}).get('accuracy'))})" if k in groups else "—"
+                   for k in kinds]
+            L.append(f"| {name} ({view}) | " + " | ".join(row) + " |")
     L += [f"\n## 3. So với {rep['reference']} trên cùng claim\n",
           f"Chấm chính: `pred_new` ({rep.get('scorer', '?')}). Loại {len(rep.get('excluded_error_claims', []))} "
           f"claim có lỗi chạy ở bất kỳ điều kiện nào khỏi cả hai bên; cột 'Δ giữ lỗi' tính khi giữ các claim "

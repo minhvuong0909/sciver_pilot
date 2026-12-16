@@ -1,6 +1,7 @@
 """Tải valset.json và các paper JSON mà validation dùng từ HuggingFace (chengyewang/SciVer).
 
-KHÔNG tải testset.json: test bị khóa tới GĐ B4 (SPEC mục 2.1, 5.4).
+Mặc định chỉ tải validation. --split test tải testset.json: chỉ dùng khi đã tới GĐ B4
+(SPEC mục 2.1, 5.4) hoặc nhóm đã đồng ý mở test.
 Ảnh chỉ tải khi có --images (ảnh bằng chứng và ảnh bảng có sẵn trong dataset).
 
     python scripts/download_sciver_val.py --root data/raw/SciVer [--images]
@@ -51,14 +52,16 @@ def rel_from_dataset_path(p: str) -> str:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", default="data/raw/SciVer")
+    ap.add_argument("--split", choices=["validation", "test"], default="validation")
     ap.add_argument("--images", action="store_true", help="ảnh bằng chứng của các claim validation")
     ap.add_argument("--table-images", action="store_true",
                     help="ảnh của mọi bảng trong các bài validation, nếu dataset có")
     args = ap.parse_args()
     root = Path(args.root)
-    if not fetch("valset.json", root / "valset.json"):
-        raise SystemExit("Không tải được valset.json")
-    rows = json.loads((root / "valset.json").read_text(encoding="utf-8"))
+    split_file = {"validation": "valset.json", "test": "testset.json"}[args.split]
+    if not fetch(split_file, root / split_file):
+        raise SystemExit(f"Không tải được {split_file}")
+    rows = json.loads((root / split_file).read_text(encoding="utf-8"))
     papers = sorted({rel_from_dataset_path(r["paper_path"]) for r in rows})
     missing = [p for p in papers if not fetch(p, root / p)]
     print(f"papers: {len(papers) - len(missing)}/{len(papers)} (thiếu {len(missing)})")

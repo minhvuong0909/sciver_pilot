@@ -1,5 +1,7 @@
 import argparse
 
+import pytest
+
 from sciverx.data import loader
 from sciverx.data.select import run, select_claims, table_status
 from sciverx.schemas import ClaimInput, GoldInfo
@@ -29,6 +31,14 @@ def test_select_allow_mixed(mini_sciver):
     claims, _ = select_claims(rows, "validation", allow_mixed=True)
     assert [c.claim_id for c in claims] == ["validation-0", "validation-2", "validation-3",
                                             "validation-4"]
+
+
+def test_select_include_no_table(mini_sciver):
+    rows = loader.load_split(mini_sciver, "validation")
+    claims, _ = select_claims(rows, "validation", allow_mixed=True, include_no_table=True)
+    assert len(claims) == len(rows)
+    with pytest.raises(ValueError):
+        select_claims(rows, "validation", include_no_table=True)
 
 
 def test_run_writes_separate_files_without_leaks(mini_sciver, tmp_path):
