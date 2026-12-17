@@ -1,7 +1,8 @@
-# Claim loại khỏi phân tích chính của lượt full val T=0: 81/1.000 claim, chốt trước khi chạy.
+# Claim loại khỏi phân tích chính của lượt full val T=0: 78/1.000 claim, chốt trước khi chạy.
 # Phần 1: 72 claim kiểm tay H2, chép nguyên từ x1_khoa_g1_t0_exclude.txt (291 claim chỉ bảng).
-# Phần 2: 9 claim lọc tự động (scripts/g1_exclude_candidates.py) chưa có ở phần 1.
-# Bảng của 194 claim bảng + biểu đồ CHƯA kiểm tay: nhóm đó chỉ là thăm dò.
+# Phần 2: 6 claim bảng + biểu đồ do lọc tự động (scripts/g1_exclude_candidates.py). Bảng của 194 claim
+#   bảng + biểu đồ CHƯA kiểm tay, nên mọi bảng bị gắn cờ ở nhóm này đều loại (kể cả no_header). Claim
+#   chỉ bảng có cờ no_header (193, 451, 489) KHÔNG loại vì H2 đã kiểm tay và ghi "Khớp".
 validation-3  # 2410.16617v1::1 sai_bang: Ảnh: bảng Odds ratio Zika/chik; chữ: WAIC
 validation-11  # 2409.08851v1::1 mat_so: Toàn bộ hệ số Butcher rỗng
 validation-13  # 2410.19472v1::1 tieu_de_sai: Mất nhãn T_i, P0, C_i; số 4 → "04", 6.7 → "06.7"
@@ -75,9 +76,6 @@ validation-968  # 2409.13873v1::2 tieu_de_sai: Mất nhãn hàng β1, σy, μ...
 validation-969  # 2410.21563v1::6 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số; 2410.21563v1::10 mat_so: Ô có công thức/ký hiệu toán bị rỗng trong bảng chữ (table_html gốc đã mất), ảnh có số
 validation-972  # 2411.03359v1::3 thua_bang_khac: Thêm bảng "Shot" (panel khác) sau bảng đúng; 2411.03359v1::6 sai_bang: Ảnh: ID Accuracy 1-shot/16-shot; chữ: Table 5 OOD few-shot
 # --- lọc tự động ---
-validation-193  # auto: table 3: no_header
-validation-451  # auto: table 4: no_header
-validation-489  # auto: table 3: no_header
 validation-562  # auto: table 3: status=gold_unavailable; table 3: empty
 validation-585  # auto: table 1: no_header
 validation-685  # auto: table 3: no_header

@@ -161,6 +161,9 @@ def build_report(run_dir: Path, golds: dict[str, GoldInfo], paper_of: dict[str, 
                     a, b = ([o for o in conds[c] if evidence_kind(golds[o.claim_id]) == k] for c in (ref, name))
                     rep["compare"][f"{key}/{k}"] = compare(a, b, golds, paper_of, use,
                                                            n_boot=n_boot, exclude=excl, prereg=prereg)
+                    if declared:   # cùng nhóm, không loại claim nào (bảng chữ hỏng là lỗi của chính G1)
+                        rep["compare"][f"{key}/{k}/all_claims"] = compare(a, b, golds, paper_of, use,
+                                                                          n_boot=n_boot, exclude=excl)
             if declared:
                 rep["compare"][key + "/all_claims"] = compare(conds[ref], conds[name], golds, paper_of, use,
                                                               n_boot=n_boot, exclude=excl)

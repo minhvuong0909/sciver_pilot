@@ -9,8 +9,8 @@
 #
 # Thư mục prep RIÊNG (data/processed_full) để không ghi đè prep 291 claim mà H2 và x1_cloud_g1_t0
 # đã khóa bằng sha256. Chạy prep cho config này (CPU), rồi:
-#   - danh sách loại x1_cloud_full_t0_exclude.txt (81 claim) = 72 claim H2 + lọc tự động. Bảng của 194 claim
-#     bảng + biểu đồ CHƯA kiểm tay nên nhóm này chỉ là thăm dò; kết luận về G1 lấy ở nhóm chỉ bảng.
+#   - danh sách loại x1_cloud_full_t0_exclude.txt (78 claim) = 72 claim H2 + 6 claim bảng + biểu đồ lọc tự
+#     động. Bảng của 194 claim bảng + biểu đồ CHƯA kiểm tay nên nhóm này chỉ là thăm dò.
 #     Muốn kiểm tay thêm thì phải sửa và COMMIT danh sách TRƯỚC khi chạy (sha256 bị khóa vào manifest).
 # Chạy (máy thuê, sau x1_cloud_g1_t0 và parity của nó; cùng máy, cùng môi trường):
 #   CFG=configs/experiments/x1_cloud_full_t0.yaml STEP=prep   bash scripts/run_x1_cloud.sh
@@ -20,7 +20,18 @@
 #   CFG=configs/experiments/x1_cloud_full_t0.yaml STEP=g1     bash scripts/run_x1_cloud.sh
 #   CFG=configs/experiments/x1_cloud_full_t0.yaml STEP=report bash scripts/run_x1_cloud.sh
 # Parity không chạy lại: dùng kết quả parity của x1_cloud_g1_t0 trên cùng máy.
-# Tiêu chí như x1_cloud_g1_t0.yaml; ngoài dòng tổng, đọc riêng nhóm chỉ bảng và nhóm bảng + biểu đồ.
+#
+# TIÊU CHÍ (chốt 17/12/2026, TRƯỚC khi chạy IMG và G1; thay tiêu chí "G1 so B0" của x1_cloud_g1_t0.yaml,
+# xem docs/DEVIATIONS.md "Tiêu chí X1 trên đủ val"):
+#   CHÍNH: dòng "G1_vs_IMG/pred_new/table_only", góc nhìn t0: nhóm chỉ bảng, đã loại danh sách trên
+#     (219 claim). G1 so IMG chỉ khác dạng bảng (cùng máy, cùng code, cùng prompt).
+#     "G1 thắng" khi McNemar chính xác p < 0,05 VÀ CI 95% bootstrap theo bài (1.000 lần, seed 2026)
+#     không chứa 0; claim lỗi chạy ở bất kỳ bên nào bị loại khỏi cả hai bên. Mức phát hiện ước tính
+#     khoảng 9–10 điểm; chênh nhỏ hơn: ghi "chưa kết luận được", không ghi "không khác nhau".
+#   PHỤ (chỉ báo, không dùng kết luận): G1_vs_B0/pred_new/all_claims (đủ 1.000 claim, so với code gốc);
+#     G1_vs_IMG/pred_new/table+chart (thăm dò); G1_vs_IMG/pred_new/<nhóm>/all_claims (không loại claim nào);
+#     G1_vs_IMG/pred_new/chart_only (phải ≈ 0: chỉ là nhiễu); IMG_vs_B0 (pipeline bám code gốc).
+#   pred_old (cách chấm của paper) chỉ để đối chiếu.
 base: x1_cloud_g1_t0.yaml
 experiment: x1_cloud_full_t0
 paths: {work: data/processed_full}
@@ -32,4 +43,4 @@ b0:
   raw_json: outputs/b0_cloud/full_t0_run1/Qwen2.5-VL-7B-Instruct.json
   temperature: 0.0
 eval:
-  exclude_claims_file: configs/experiments/x1_cloud_full_t0_exclude.txt   # 81 claim; xem trên
+  exclude_claims_file: configs/experiments/x1_cloud_full_t0_exclude.txt   # 78 claim; xem trên

@@ -122,8 +122,15 @@ def test_full_config_uses_own_prep_dir_all_claims_and_same_generation():
 def test_full_exclude_list_keeps_all_h2_claims():
     from sciverx.utils.claim_list import load_claim_list
     full = load_claim_list(EXP / "x1_cloud_full_t0_exclude.txt", "validation")
-    assert len(full) == len(set(full)) == 81
-    assert set(load_claim_list(EXP / "x1_khoa_g1_t0_exclude.txt", "validation")) <= set(full)
+    h2 = set(load_claim_list(EXP / "x1_khoa_g1_t0_exclude.txt", "validation"))
+    assert len(full) == len(set(full)) == 78 and h2 <= set(full) and len(set(full) - h2) == 6
+    # claim chỉ bảng có cờ no_header mà H2 đã kiểm tay và ghi "Khớp": giữ, không để lọc tự động đè lên
+    assert not {"validation-193", "validation-451", "validation-489"} & set(full)
+
+
+def test_full_config_states_the_main_criterion_before_running():
+    head = (EXP / "x1_cloud_full_t0.yaml").read_text(encoding="utf-8")
+    assert "CHÍNH: dòng \"G1_vs_IMG/pred_new/table_only\"" in head and "219 claim" in head
 
 
 def test_chart_only_claims_get_the_same_request_in_g1_and_img(mini_sciver, tmp_path):
@@ -179,5 +186,7 @@ def test_chart_only_claims_get_the_same_request_in_g1_and_img(mini_sciver, tmp_p
     n = {k: rep["compare"][f"G1_vs_IMG/pred_new{k}"]["t0"]["n"]
          for k in ("", "/table_only", "/table+chart", "/chart_only", "/all_claims")}
     assert n == {"": 4, "/table_only": 2, "/table+chart": 1, "/chart_only": 1, "/all_claims": 5}
+    assert rep["compare"]["G1_vs_IMG/pred_new/table_only/all_claims"]["t0"]["n"] == 3   # cùng nhóm, không loại
+    assert "G1_vs_B0/pred_new/chart_only/all_claims" in rep["compare"]
     assert {"IMG_vs_B0/pred_new", "G1_vs_B0/pred_new/chart_only"} <= set(rep["compare"])
     assert "| G1_vs_IMG/pred_new/chart_only | t0 | 1 |" in vr.to_markdown(rep)
