@@ -1,0 +1,39 @@
+# PoT (Program-of-Thought) trên claim có bảng, máy GPU thuê, TEMPERATURE 0. DỰ THẢO: tiêu chí dưới đây
+# phải được nhóm duyệt và commit TRƯỚC khi chạy.
+# Câu hỏi: model nhìn ảnh bảng như IMG, nhưng phép tra ô và tính toán do Python làm (trên bảng G1 máy
+# đọc được), có kiểm chứng đúng hơn IMG không?
+#   IMG        = pipeline, S-oracle, ảnh bảng (mốc; chạy lại trên cùng máy với PoT).
+#   POT        = lượt 1 model viết code tra ô và tính; sandbox chạy trên bảng G1; lượt 2 prompt IMG chèn
+#                kết quả tính, model tự kết luận. Không tính được gì: prompt lượt 2 giống hệt IMG.
+#   POT_NOEXEC = đối chứng: chèn code nhưng KHÔNG chạy (tách phần đóng góp của việc chạy code).
+# Claim: chỉ claim có bảng (chỉ bảng 291 + bảng + biểu đồ 194 = 485), thư mục prep riêng data/processed_tables.
+# Danh sách loại: dùng lại x1_cloud_full_t0_exclude.txt (78 claim, đều là claim có bảng) → còn 407 claim.
+#
+# TIÊU CHÍ (dự thảo):
+#   CHÍNH: dòng "POT_vs_IMG/pred_new", góc nhìn t0, mọi claim có bảng sau khi loại (407 claim). PoT thắng khi
+#     McNemar chính xác p < 0,05 VÀ CI 95% bootstrap theo bài (1.000 lần, seed 2026) không chứa 0. Mức phát
+#     hiện ước tính khoảng 7 điểm; chênh nhỏ hơn: "chưa kết luận được".
+#   ĐIỀU KIỆN KÈM: độ chính xác ở claim đúng (Entailed) của POT không thấp hơn IMG quá 3 điểm (G1 từng làm
+#     tụt 7 điểm ở nhóm này).
+#   PHỤ (chỉ báo): POT_vs_POT_NOEXEC (đóng góp của việc chạy code), POT_vs_IMG/table_only và /table+chart,
+#     /all_claims, POT/pot_summary.json (tỉ lệ có code, chạy được, kết quả không rỗng).
+#
+# Chạy (máy thuê, từ thư mục gốc repo):
+#   CFG=configs/experiments/pot_cloud_t0.yaml STEP=prep  bash scripts/run_x1_cloud.sh   # CPU, 485 claim
+#   CFG=configs/experiments/pot_cloud_t0.yaml STEP=check bash scripts/run_x1_cloud.sh
+#   CFG=configs/experiments/pot_cloud_t0.yaml STEP=g1    bash scripts/run_x1_cloud.sh   # IMG
+#   CFG=configs/experiments/pot_cloud_t0.yaml STEP=pot   bash scripts/run_x1_cloud.sh   # POT + POT_NOEXEC
+#   CFG=configs/experiments/pot_cloud_t0.yaml STEP=report bash scripts/run_x1_cloud.sh
+# Trước khi thuê máy (CPU): python scripts/pot_coverage.py --config configs/experiments/pot_cloud_t0.yaml
+base: x1_cloud_full_t0.yaml
+experiment: pot_cloud_t0
+paths: {work: data/processed_tables}
+selection: {allow_mixed: true, include_no_table: false}   # 485 claim có bảng
+verifier:
+  table_conditions: [IMG]
+eval:
+  reference: IMG
+pot:
+  variants: [{name: POT, mode: exec}, {name: POT_NOEXEC, mode: noexec}]
+  code_max_tokens: 1024
+  timeout_s: 5

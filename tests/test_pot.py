@@ -1,0 +1,179 @@
+"""PoT: khung bảng, sandbox, prompt, stage hai lượt với model giả, báo cáo POT so IMG."""
+
+import argparse
+import json
+from pathlib import Path
+
+import pytest
+
+from sciverx import cli
+from sciverx.config import load_config
+from sciverx.llm import ScriptedLLM
+from sciverx.m1_prepare import tables_path
+from sciverx.m1_prepare.units import whitespace_counter as wc
+from sciverx.pot import prompts as pp
+from sciverx.pot.sandbox import check_code, extract_code, run_code
+from sciverx.pot.table_frame import describe, frame_ok, table_frame
+from sciverx.schemas import SourceCell, TableRecord, VerifierOutput, VerifierRequest
+from sciverx.utils.io import read_jsonl
+from sciverx.verifier.prompts import COT_PROMPT
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _rec(cells, n_header_rows=1, table_id="1"):
+    return TableRecord(table_record_id=f"p::{table_id}::G1", paper_id="p", table_id=table_id, condition="G1",
+                       extractor="gold_json", caption="Table 1: Results.", cells=cells, n_header_rows=n_header_rows,
+                       status="ok")
+
+
+def _c(r, c, text, header=False, bold=None, colspan=1):
+    return SourceCell(cell_id=f"r{r}c{c}", row=r, col=c, colspan=colspan, is_header=header, text_raw=text,
+                      text_norm=text, bold=bold)
+
+
+TWO_LEVEL = _rec([_c(0, 0, "Model", True), _c(0, 1, "CIFAR", True, colspan=2), _c(1, 0, "", True),
+                  _c(1, 1, "Acc", True), _c(1, 2, "F1", True), _c(2, 0, "BERT"), _c(2, 1, "90.9 ± 0.2"),
+                  _c(2, 2, "88.0"), _c(3, 0, "Ours"), _c(3, 1, "92.4 [*]", bold=True), _c(3, 2, "n/a")],
+                 n_header_rows=2)
+
+
+# ------------------------------------------------------------------ khung bảng
+
+def test_frame_keeps_multilevel_headers_numbers_and_bold():
+    f = table_frame(TWO_LEVEL, "T1")
+    assert f["columns"] == ["CIFAR / Acc", "CIFAR / F1"] and [r["label"] for r in f["rows"]] == ["BERT", "Ours"]
+    ours = f["rows"][1]["cells"]
+    assert ours["CIFAR / Acc"] == {"text": "92.4 [*]", "num": 92.4, "bold": True}
+    assert ours["CIFAR / F1"]["num"] is None and f["rows"][0]["cells"]["CIFAR / Acc"]["num"] == 90.9
+    assert frame_ok(f) and "'CIFAR / Acc'" in describe(f) and "1 cells are in bold" in describe(f)
+    assert table_frame(_rec([]), "T1") is None and not frame_ok(None)
+
+
+def test_frame_dedupes_and_fills_empty_labels():
+    f = table_frame(_rec([_c(0, 0, "", True), _c(0, 1, "", True), _c(0, 2, "", True), _c(1, 0, "A"),
+                          _c(1, 1, "1"), _c(1, 2, "2"), _c(2, 0, "A"), _c(2, 1, "3"), _c(2, 2, "4")]), "T1")
+    assert f["columns"] == ["C1", "C2"] and [r["label"] for r in f["rows"]] == ["A", "A #2"]
+
+
+# ------------------------------------------------------------------ sandbox
+
+def test_sandbox_runs_lookups_and_math():
+    f = table_frame(TWO_LEVEL, "T1")
+    code = ("a = cell('T1', 'ours', 'acc')\nb = cell('T1', 'BERT', 'CIFAR / Acc')\n"
+            "result = {'gain': round(a - b, 2), 'pct': round(pct_change(b, a), 2), 'bold': is_bold('T1', 'Ours', 'Acc'),"
+            " 'best': max(col_values('T1', 'Acc'), key=col_values('T1', 'Acc').get), 'sqrt': math.sqrt(4)}")
+    r = run_code(code, [f])
+    assert r.ok and r.result == {"gain": 1.5, "pct": 1.65, "bold": True, "best": "Ours", "sqrt": 2.0}
+
+
+@pytest.mark.parametrize("code,msg", [
+    ("import os\nresult = {}", "import not allowed"), ("result = open('x')", "name not allowed: open"),
+    ("result = ().__class__", "attribute not allowed"), ("def f(:\n  pass", "SyntaxError")])
+def test_sandbox_rejects_unsafe_or_broken_code(code, msg):
+    assert msg in check_code(code)
+    assert not run_code(code, []).ok
+
+
+def test_sandbox_reports_lookup_errors_timeouts_and_non_dict_results():
+    f = table_frame(TWO_LEVEL, "T1")
+    r = run_code("result = {'x': cell('T1', 'GPT', 'Acc')}", [f])
+    assert not r.ok and r.error.startswith("LookupError") and "candidates" in r.error
+    r = run_code("result = {'x': cell('T1', 'Ours', 'F1')}", [f])
+    assert not r.ok and "has no number" in r.error
+    assert run_code("while True:\n    pass", [f], timeout_s=1).error == "timeout after 1s"
+    assert run_code("result = 3", [f]).result == {"result": 3}
+
+
+def test_extract_code_and_insert_block():
+    assert extract_code("text\n```python\nresult = {}\n```\nmore") == "result = {}"
+    assert extract_code("no code here") is None
+    img = COT_PROMPT["direct"].substitute(claim="c", context="x", caption="t")
+    out = pp.insert_block(img, "BLOCK")
+    assert out.index("BLOCK") < out.index("Your task") and out.index("Caption: t") < out.index("BLOCK")
+    out2 = pp.insert_block(COT_PROMPT["parallel"].substitute(claim="c", context="x", caption1="a", caption2="b"), "B")
+    assert out2.index("B\n\nYou will be provided") > 0
+    assert pp.evidence_block("exec", result={}) is None and pp.evidence_block("noexec", code=None) is None
+
+
+# ------------------------------------------------------------------ stage hai lượt
+
+GOOD = "```python\nresult = {'Ours F1': cell('T1', 'Ours', 'F1'), 'Ours > BERT': cell('T1','Ours','F1') > cell('T1','BERT','F1')}\n```"
+BAD = "```python\nresult = {'x': cell('T1', 'GPT-4', 'F1')}\n```"
+
+
+def _responder(req):
+    if "Do NOT decide whether the claim is true" in req.prompt:
+        return BAD if "analytical claim" in req.prompt else GOOD
+    return "Reasoning. Therefore, the final answer is: Answer: yes"
+
+
+def _cfg(mini_sciver, tmp_path):
+    return {"split": "validation", "seed_global": 2026, "experiment": "t_pot",
+            "paths": {"data_root": str(mini_sciver), "work": str(tmp_path / "w"), "outputs": str(tmp_path / "o")},
+            "selection": {"allow_mixed": True}, "m1": {"gold": {"audit_random_n": 1}},
+            "verifier": {"setting": "S-oracle", "table_conditions": ["IMG"], "unified": False, "model": "mock",
+                         "max_tokens": 32, "samples": [{"name": "t0", "temperature": 0.0, "seed": 0}]},
+            "pot": {"variants": [{"name": "POT", "mode": "exec"}, {"name": "POT_NOEXEC", "mode": "noexec"}]},
+            "eval": {"reference": "IMG", "bootstrap_n": 20}}
+
+
+def test_pot_stage_two_passes_fallback_and_resume(mini_sciver, tmp_path):
+    for pid in ("2409.00001v1", "2409.00002v2"):
+        (mini_sciver / "images" / f"{pid}_figure_1.png").write_bytes(b"\x89PNG fake chart")
+    cfg = _cfg(mini_sciver, tmp_path)
+    for st in ("select", "sources", "gold", "normalize"):
+        assert cli.resolve_stage(st)(cfg, argparse.Namespace()) == 0
+    llm = ScriptedLLM(responder=_responder)
+    assert cli.resolve_stage("verify")(cfg, argparse.Namespace(), llm=llm, count=wc, load_image=lambda p: b"") == 0
+    assert cli.resolve_stage("pot")(cfg, argparse.Namespace(), llm=llm, load_image=lambda p: b"") == 0
+    run_dir = next((tmp_path / "o").iterdir())
+    img = {r.claim_id: r for r in read_jsonl(run_dir / "IMG" / "verifier_requests.jsonl", VerifierRequest)}
+    pot = {r.claim_id: r for r in read_jsonl(run_dir / "POT" / "verifier_requests.jsonl", VerifierRequest)}
+    noexec = {r.claim_id: r for r in read_jsonl(run_dir / "POT_NOEXEC" / "verifier_requests.jsonl", VerifierRequest)}
+    assert set(pot) == {"validation-0", "validation-2", "validation-3", "validation-4"} <= set(img)
+    assert "Computed evidence" in pot["validation-0"].text and '"Ours F1": 92.4' in pot["validation-0"].text
+    assert pot["validation-0"].prompt_id == "pot_v1" and pot["validation-0"].image_sha256 == img["validation-0"].image_sha256
+    assert "it was not run" in noexec["validation-0"].text and "Computed evidence" not in noexec["validation-0"].text
+    # validation-4 (analytical): code lỗi tra ô → lượt 2 giống hệt IMG
+    assert pot["validation-4"].request_hash == img["validation-4"].request_hash
+    trace = {t["claim_id"]: t for t in map(json.loads, (run_dir / "POT" / "pot_trace.jsonl").read_text("utf-8").splitlines())}
+    assert trace["validation-0"]["exec_ok"] and not trace["validation-4"]["exec_ok"]
+    assert "LookupError" in trace["validation-4"]["error"]
+    outs = read_jsonl(run_dir / "POT" / "verifier_outputs.jsonl", VerifierOutput)
+    assert len(outs) == 4 and all(o.table_condition == "POT" and o.pred_new is True for o in outs)
+    summary = json.loads((run_dir / "POT" / "pot_summary.json").read_text("utf-8"))
+    assert summary["n_claims"] == 4 and summary["n_exec_ok"] == 3 and summary["n_nonempty"] == 3
+
+    n_calls = len(llm.requests)
+    assert cli.resolve_stage("pot")(cfg, argparse.Namespace(), llm=llm, load_image=lambda p: b"") == 0
+    assert len(llm.requests) == n_calls                                  # chạy lại: không gọi model nữa
+    assert len(read_jsonl(run_dir / "POT" / "verifier_requests.jsonl", VerifierRequest)) == 4
+
+    from sciverx.evaluation import verdict_report as vr
+    from sciverx.evaluation.gold_access import load_gold
+    rep = vr.build_report(run_dir, load_gold(tmp_path / "w" / "validation" / "gold.jsonl"), None, "IMG")
+    assert {"POT_vs_IMG/pred_new", "POT_NOEXEC_vs_IMG/pred_new", "POT_vs_POT_NOEXEC/pred_new"} <= set(rep["compare"])
+
+
+def test_pot_config_loads_with_own_prep_dir_and_variants():
+    c = load_config(ROOT / "configs" / "experiments" / "pot_cloud_t0.yaml")
+    assert c["paths"]["work"] == "data/processed_tables" and c["selection"] == {"allow_mixed": True, "include_no_table": False}
+    assert c["verifier"]["table_conditions"] == ["IMG"] and c["eval"]["reference"] == "IMG"
+    assert [v["name"] for v in c["pot"]["variants"]] == ["POT", "POT_NOEXEC"]
+    assert c["eval"]["exclude_claims_file"] == "configs/experiments/x1_cloud_full_t0_exclude.txt"
+
+
+def test_coverage_script_counts_usable_tables_and_numeric_claims(mini_sciver, tmp_path):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("pot_coverage", ROOT / "scripts" / "pot_coverage.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    cfg = _cfg(mini_sciver, tmp_path)
+    for st in ("select", "sources", "gold", "normalize"):
+        assert cli.resolve_stage(st)(cfg, argparse.Namespace()) == 0
+    res = mod.coverage(cfg)
+    assert res["n_tables"] == res["n_tables_usable"] == 5             # 4 claim có bảng, claim 2 có 2 bảng
+    g = res["groups"]["all"]["all_claims"]
+    assert g["n"] == 4 and g["pct_usable_tables"] == 100.0 and g["pct_usable_and_numeric"] == 100.0   # câu giả có mã bài (số)
+    assert res["groups"]["table+chart"]["all_claims"]["n"] == 1

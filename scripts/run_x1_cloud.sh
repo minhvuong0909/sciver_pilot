@@ -8,13 +8,14 @@
 #   STEP=b0     bash scripts/run_x1_cloud.sh   code gốc T=0 trên 291 claim (mốc so sánh)
 #   STEP=parity bash scripts/run_x1_cloud.sh   code gốc chạy lại + IMG trên 20 claim, so theo tiêu chí parity
 #   STEP=g1     bash scripts/run_x1_cloud.sh   verify T=0, mọi table_conditions của config (291 claim: G1; full: IMG + G1)
+#   STEP=pot    bash scripts/run_x1_cloud.sh   PoT (config có mục pot, vd pot_cloud_t0.yaml)
 #   STEP=report bash scripts/run_x1_cloud.sh   nhập B0, so G1 với B0
 # Biến tùy chọn: CFG, PARITY_CFG, PARITY_IDS, SCIVER_DIR.
 # Chạy lại đúng lệnh sau khi bị ngắt: verify chạy tiếp từ chỗ dừng; B0 bỏ qua nếu đã có kết quả.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-STEP=${STEP:?Đặt STEP=prep|check|b0|parity|g1|report}
+STEP=${STEP:?Đặt STEP=prep|check|b0|parity|g1|pot|report}
 CFG=${CFG:-configs/experiments/x1_cloud_g1_t0.yaml}
 PARITY_CFG=${PARITY_CFG:-configs/experiments/x1_cloud_t0_parity.yaml}
 PARITY_IDS=${PARITY_IDS:-configs/experiments/x1_khoa_t0_parity_ids.txt}
@@ -109,6 +110,11 @@ case "$STEP" in
     require_committed_exclude
     step "Verify T=0: mọi table_conditions của $CFG"
     python -m sciverx verify --config "$CFG" || exit 3
+    ;;
+  pot)
+    require_committed_exclude
+    step "PoT: lượt 1 viết code, sandbox, lượt 2 kết luận (sau STEP=g1 của cùng config)"
+    python -m sciverx pot --config "$CFG" || exit 3
     ;;
   report)
     require_committed_exclude

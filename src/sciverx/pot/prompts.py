@@ -1,0 +1,65 @@
+"""Prompt của PoT. Lượt 1 (pot_code_v1): viết code tra ô và tính. Lượt 2: prompt CoT gốc của
+IMG, chèn thêm khối bằng chứng tính được ngay sau phần Claim/Context/Caption. Không có gì để
+chèn (bảng không dùng được, code lỗi, kết quả rỗng) thì lượt 2 GIỐNG HỆT IMG.
+"""
+
+from __future__ import annotations
+
+import json
+
+CODE_PROMPT_ID = "pot_code_v1"
+DECIDE_PROMPT_ID = {"exec": "pot_v1", "noexec": "pot_noexec_v1"}
+
+CODE_PROMPT = """Claim: {claim}
+{captions}
+
+You are given the table image(s) above and a machine-readable copy of each table, identified by the labels below.{chart_note}
+Do NOT decide whether the claim is true. Instead, write a short Python program that looks up every table number the claim mentions or depends on, and computes every comparison or calculation the claim makes (differences, percentage changes, ratios, averages, which value is highest or lowest, whether one value is larger than another).
+
+Tables (row and column labels exactly as in the machine-readable copy):
+{tables}
+
+Available functions (already defined, do not import anything else):
+- cell(table, row, col) -> float, e.g. cell("T1", "Ours", "F1")
+- cell_text(table, row, col) -> str; is_bold(table, row, col) -> bool
+- rows(table), cols(table) -> list of labels
+- col_values(table, col) -> {{row: float}}; row_values(table, row) -> {{col: float}}
+- pct_change(old, new) -> percent change; ratio(a, b) -> a / b
+Labels are matched case-insensitively and a unique part of a label is enough.
+
+Store everything you looked up or computed in a dict named result with short descriptive keys, for example:
+result = {{"Ours F1": cell("T1", "Ours", "F1"), "BERT F1": cell("T1", "BERT", "F1"),
+          "Ours F1 > BERT F1": cell("T1", "Ours", "F1") > cell("T1", "BERT", "F1")}}
+If the claim does not depend on any number or comparison in the tables, write result = {{}}.
+Answer with one ```python code block and nothing else."""
+
+EXEC_BLOCK = ("Computed evidence: a Python program looked up cells in a machine-readable copy of the table(s) "
+              "and computed the values below. It may have used a wrong row or column, so check them against "
+              "the table image before relying on them.\n{result}")
+NOEXEC_BLOCK = ("A Python program was written to check the claim against a machine-readable copy of the "
+                "table(s); it was not run.\n```python\n{code}\n```")
+_ANCHORS = ("\n\nYour task", "\n\nYou will be provided")
+
+
+def code_prompt(claim: str, captions: list[str], frame_text: str, has_chart: bool) -> str:
+    caps = "\n".join(f"Caption {i}: {c}" for i, c in enumerate(captions, 1) if c)
+    note = " Charts have no machine-readable copy; read them from the image only." if has_chart else ""
+    return CODE_PROMPT.format(claim=claim, captions=caps, tables=frame_text, chart_note=note)
+
+
+def evidence_block(mode: str, *, result: dict | None = None, code: str | None = None) -> str | None:
+    """Khối chèn vào prompt lượt 2; None nếu không có gì đáng chèn."""
+    if mode == "exec":
+        return EXEC_BLOCK.format(result=json.dumps(result, ensure_ascii=False, indent=1)) if result else None
+    if mode == "noexec":
+        return NOEXEC_BLOCK.format(code=code) if code else None
+    raise ValueError(f"mode lạ: {mode}")
+
+
+def insert_block(img_text: str, block: str) -> str:
+    """Chèn ngay trước phần hướng dẫn ("Your task..." / "You will be provided...") của prompt gốc."""
+    for a in _ANCHORS:
+        i = img_text.find(a)
+        if i >= 0:
+            return img_text[:i] + "\n\n" + block + img_text[i:]
+    return img_text.rstrip() + "\n\n" + block + "\n"

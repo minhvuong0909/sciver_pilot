@@ -1,0 +1,195 @@
+"""Stage `pot`: Program-of-Thought trên claim có bảng (S-oracle, T theo config).
+
+Chạy SAU `verify` (IMG) của cùng config, ghi vào cùng thư mục lượt chạy:
+  POT/code_outputs.jsonl     lượt 1: code do model viết (VerifierOutput, response = code)
+  POT/pot_trace.jsonl        code, kết quả sandbox, lỗi, khối đã chèn, theo (claim, lượt)
+  <tên biến thể>/verifier_outputs.jsonl, verifier_requests.jsonl   lượt 2 (báo cáo đọc như IMG)
+Biến thể (`pot.variants`): mode "exec" = chèn kết quả chạy code (PoT); mode "noexec" = chèn code
+nhưng không chạy (đối chứng: tách phần đóng góp của việc chạy code). Claim không có bảng dùng
+được, code lỗi hoặc kết quả rỗng: prompt lượt 2 giống hệt IMG (cùng request_hash).
+Chạy lại đúng lệnh thì tiếp tục từ chỗ dừng (cả hai lượt ghi theo lô).
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from collections import Counter
+from pathlib import Path
+
+from sciverx.data.loader import load_paper
+from sciverx.evaluation.gold_access import load_gold
+from sciverx.m1_prepare import work_dir
+from sciverx.pot.prompts import CODE_PROMPT_ID, DECIDE_PROMPT_ID, code_prompt, evidence_block, insert_block
+from sciverx.pot.sandbox import extract_code, run_code
+from sciverx.pot.table_frame import describe, frame_ok, table_frame
+from sciverx.schemas import ClaimInput, OracleEvidenceLocator, VerifierOutput
+from sciverx.utils.claim_list import check_locked, exclude_file_info
+from sciverx.utils.io import read_json, read_jsonl, write_jsonl
+from sciverx.utils.manifest import build_manifest, find_or_make_run_id, open_run_dir
+from sciverx.verifier.build_inputs import BuiltInput, _caption
+from sciverx.verifier.run_vllm import EngineFatal, preprocess_image, run_samples
+from sciverx.verifier.request_hash import make_request
+from sciverx.verifier.stage import (EXIT_ENGINE_CRASH, _tables_by_paper, append_jsonl, build_all_inputs,
+                                    filter_claims, load_previous_outputs)
+
+DEFAULTS = {"variants": [{"name": "POT", "mode": "exec"}], "code_max_tokens": 1024, "timeout_s": 5.0}
+
+
+def pot_cfg(cfg: dict) -> dict:
+    return {**DEFAULTS, **(cfg.get("pot") or {})}
+
+
+def frames_for(loc: OracleEvidenceLocator, tables: dict) -> list[dict]:
+    """Khung của các bảng bằng chứng, theo thứ tự trong claim: T1, T2. Bảng không dùng được bị bỏ."""
+    out = []
+    for v in loc.visual_items:
+        if v["item_type"] != "table":
+            continue
+        rec = tables.get(str(v["item_id"]))
+        f = table_frame(rec, f"T{len(out) + 1}") if rec is not None else None
+        if frame_ok(f):
+            out.append(f)
+    return out
+
+
+def _done(path: Path) -> dict[tuple[str, str], str]:
+    return {k: o.request_hash for k, o in load_previous_outputs(path).items() if o.status != "error"}
+
+
+def _compact(path: Path, order: list[tuple[str, str]]) -> list[VerifierOutput]:
+    merged = load_previous_outputs(path)
+    outs = [merged[k] for k in order if k in merged]
+    write_jsonl(path, outs)
+    return outs
+
+
+def run(cfg: dict, args, llm=None, load_image=preprocess_image) -> int:
+    vcfg, pcfg = cfg["verifier"], pot_cfg(cfg)
+    if vcfg.get("setting", "S-oracle") != "S-oracle":
+        print("[pot] chỉ hỗ trợ verifier.setting S-oracle")
+        return 2
+    try:
+        excl_info = exclude_file_info(cfg)
+    except FileNotFoundError as exc:
+        print(f"[pot] {exc}")
+        return 2
+    golds = load_gold(work_dir(cfg) / "gold.jsonl")
+    locs = {cid: OracleEvidenceLocator.from_gold(g) for cid, g in golds.items()}
+    claims = [c for c in filter_claims(read_jsonl(work_dir(cfg) / "claims_input.jsonl", ClaimInput), cfg)
+              if any(v["item_type"] == "table" for v in locs[c.claim_id].visual_items)]
+    names = vcfg.get("sample_names")
+    samples = [s for s in vcfg["samples"] if not names or s["name"] in names]
+    run_id = find_or_make_run_id(cfg["paths"]["outputs"], cfg.get("experiment", "verify"), cfg["split"], cfg)
+    run_dir = Path(open_run_dir(cfg["paths"]["outputs"], build_manifest(run_id, cfg, [c.claim_id for c in claims])))
+    msg = check_locked(read_json(run_dir / "manifest.json"), excl_info)
+    if msg:
+        print(f"[pot] {msg}; không chạy tiếp")
+        return 2
+    if llm is None:  # pragma: no cover - GPU
+        from sciverx.verifier.run_vllm import VllmClient
+        llm = VllmClient(vcfg["model"], vcfg.get("max_model_len", 32768), vcfg.get("limit_mm_per_prompt"),
+                         revision=vcfg.get("revision"), engine=vcfg.get("engine"), patches=vcfg.get("patches"))
+    started = time.monotonic()
+    root = cfg["paths"]["data_root"]
+    img_inputs, _ = build_all_inputs(cfg, claims, "IMG", llm, lambda s: 0)
+    tables = _tables_by_paper(cfg, "G1")
+    frames = {c.claim_id: frames_for(locs[c.claim_id], tables.get(c.paper_id, {})) for c in claims}
+
+    # ---- lượt 1: model viết code (chỉ claim có bảng dùng được)
+    code_inputs = []
+    for c, b in zip(claims, img_inputs):
+        fr = frames[c.claim_id]
+        if not fr:
+            continue
+        paper = load_paper(root, f"papers/{c.paper_id}.json")
+        items = locs[c.claim_id].visual_items
+        text = code_prompt(c.text, [_caption(paper, v["item_type"], v["item_id"]) for v in items],
+                           "\n".join(describe(f) for f in fr), any(v["item_type"] != "table" for v in items))
+        code_inputs.append(BuiltInput(make_request(c.claim_id, CODE_PROMPT_ID, text, b.images), b.images))
+    pdir = run_dir / "POT"
+    common = dict(run_id=run_id, system=vcfg.get("system", "P0"), setting="S-oracle", load_image=load_image,
+                  max_retries=vcfg.get("max_retries", 1), chunk_size=vcfg.get("chunk_size", 64))
+    code_path = pdir / "code_outputs.jsonl"
+    try:
+        run_samples(llm, code_inputs, samples, pcfg["code_max_tokens"], table_condition="IMG",
+                    done=_done(code_path), on_chunk=lambda ch: append_jsonl(code_path, ch), **common)
+    except EngineFatal as exc:
+        print(f"[pot] ENGINE SẬP ở lượt viết code: {exc}; chạy lại đúng lệnh để tiếp tục")
+        return EXIT_ENGINE_CRASH
+    codes = {(o.claim_id, o.sample_name): o for o in
+             _compact(code_path, [(b.request.claim_id, s["name"]) for s in samples for b in code_inputs])}
+
+    # ---- chạy code trong sandbox
+    trace_path = pdir / "pot_trace.jsonl"
+    old = {(t["claim_id"], t["sample_name"]): t for t in
+           (json.loads(x) for x in trace_path.read_text(encoding="utf-8").splitlines() if x.strip())} \
+        if trace_path.exists() else {}
+    trace = {}
+    for (cid, sname), o in codes.items():
+        prev = old.get((cid, sname))
+        if prev and prev.get("code_request_hash") == o.request_hash:
+            trace[(cid, sname)] = prev
+            continue
+        code = extract_code(o.response) if o.status != "error" else None
+        res = run_code(code, frames[cid], pcfg["timeout_s"]) if code else None
+        trace[(cid, sname)] = {"claim_id": cid, "sample_name": sname, "code_request_hash": o.request_hash,
+                               "code": code, "exec_ok": bool(res and res.ok),
+                               "result": res.result if res else {}, "error": (res.error if res else
+                                                                              "no code block" if o.status != "error"
+                                                                              else f"model error: {o.error}")}
+    write_jsonl(trace_path, [trace[k] for k in sorted(trace)])
+
+    # ---- lượt 2: từng biến thể, prompt IMG + khối bằng chứng
+    for var in pcfg["variants"]:
+        name, mode = var["name"], var.get("mode", "exec")
+        for s in samples:
+            inputs = []
+            for c, b in zip(claims, img_inputs):
+                t = trace.get((c.claim_id, s["name"]), {})
+                block = evidence_block(mode, result=t.get("result") if t.get("exec_ok") else None, code=t.get("code"))
+                if block is None:
+                    inputs.append(b)           # giống hệt IMG
+                else:
+                    inputs.append(BuiltInput(make_request(c.claim_id, DECIDE_PROMPT_ID[mode],
+                                                          insert_block(b.request.text, block), b.images), b.images))
+            out_path = run_dir / name / "verifier_outputs.jsonl"
+            append_jsonl(run_dir / name / "verifier_requests.jsonl", [i.request for i in inputs])
+            try:
+                run_samples(llm, inputs, [s], vcfg.get("max_tokens", 10240), table_condition=name,
+                            done=_done(out_path), on_chunk=lambda ch, p=out_path: append_jsonl(p, ch), **common)
+            except EngineFatal as exc:
+                print(f"[pot] ENGINE SẬP ở {name}: {exc}; chạy lại đúng lệnh để tiếp tục")
+                return EXIT_ENGINE_CRASH
+        order = [(c.claim_id, s["name"]) for s in samples for c in claims]
+        _compact(out_path, order)
+        _dedupe_requests(run_dir / name / "verifier_requests.jsonl")
+    summary = summarize(claims, frames, trace, samples)
+    summary["duration_s"] = round(time.monotonic() - started, 1)
+    (pdir / "pot_summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
+    # chỉ ASCII: console Windows (cp1252) không in được tiếng Việt
+    print(f"[pot] {summary['n_claims']} table claims, {summary['n_with_frames']} with usable tables, "
+          f"code {summary['n_code']}, exec ok {summary['n_exec_ok']}, non-empty {summary['n_nonempty']} -> {run_dir}")
+    return 0
+
+
+def _dedupe_requests(path: Path) -> None:
+    from sciverx.schemas import VerifierRequest
+    if path.exists():
+        seen = {}
+        for r in read_jsonl(path, VerifierRequest):
+            seen[(r.claim_id, r.request_hash)] = r
+        write_jsonl(path, list(seen.values()))
+
+
+def summarize(claims: list[ClaimInput], frames: dict, trace: dict, samples: list[dict]) -> dict:
+    errs: Counter = Counter()
+    for t in trace.values():
+        if not t["exec_ok"] and t["error"]:
+            errs[t["error"].split(":")[0][:60]] += 1
+    n = len(samples)
+    return {"n_claims": len(claims), "n_with_frames": sum(bool(frames[c.claim_id]) for c in claims),
+            "n_samples": n, "n_code": sum(t["code"] is not None for t in trace.values()),
+            "n_exec_ok": sum(t["exec_ok"] for t in trace.values()),
+            "n_nonempty": sum(t["exec_ok"] and bool(t["result"]) for t in trace.values()),
+            "errors": dict(errs.most_common(15))}
