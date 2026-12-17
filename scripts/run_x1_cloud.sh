@@ -7,7 +7,7 @@
 #   STEP=check  bash scripts/run_x1_cloud.sh   môi trường, GPU, dữ liệu prep (sha256), danh sách loại
 #   STEP=b0     bash scripts/run_x1_cloud.sh   code gốc T=0 trên 291 claim (mốc so sánh)
 #   STEP=parity bash scripts/run_x1_cloud.sh   code gốc chạy lại + IMG trên 20 claim, so theo tiêu chí parity
-#   STEP=g1     bash scripts/run_x1_cloud.sh   G1 T=0 trên 291 claim (kết quả chính)
+#   STEP=g1     bash scripts/run_x1_cloud.sh   verify T=0, mọi table_conditions của config (291 claim: G1; full: IMG + G1)
 #   STEP=report bash scripts/run_x1_cloud.sh   nhập B0, so G1 với B0
 # Biến tùy chọn: CFG, PARITY_CFG, PARITY_IDS, SCIVER_DIR.
 # Chạy lại đúng lệnh sau khi bị ngắt: verify chạy tiếp từ chỗ dừng; B0 bỏ qua nếu đã có kết quả.
@@ -107,15 +107,15 @@ case "$STEP" in
     ;;
   g1)
     require_committed_exclude
-    step "G1 T=0 trên 291 claim"
-    python -m sciverx verify --config "$CFG" --conditions G1 || exit 3
+    step "Verify T=0: mọi table_conditions của $CFG"
+    python -m sciverx verify --config "$CFG" || exit 3
     ;;
   report)
     require_committed_exclude
     step "Nhập B0 (code gốc T=0, cùng máy) và so G1 với B0"
     python -m sciverx b0-import --config "$CFG" || exit 1
     python -m sciverx report --config "$CFG" || exit 1
-    echo "Kết quả: $(run_dir "$CFG")/eval/verdict_report.md, dòng G1_vs_B0/pred_new"
+    echo "Kết quả: $(run_dir "$CFG")/eval/verdict_report.md, mục 3 (G1_vs_B0, G1_vs_IMG)"
     ;;
   *) echo "STEP không hợp lệ: $STEP"; exit 2 ;;
 esac

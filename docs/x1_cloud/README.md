@@ -72,10 +72,14 @@ G1 đưa bảng dạng chữ, biểu đồ vẫn là ảnh; claim chỉ biểu �
 
 1. `CFG=configs/experiments/x1_cloud_full_t0.yaml STEP=prep bash scripts/run_x1_cloud.sh`
    (CPU, ghi vào `data/processed_full/`, không đụng prep 291 claim đã khóa).
-2. Lập danh sách loại `configs/experiments/x1_cloud_full_t0_exclude.txt`: 72 claim của H2, cộng
-   claim bảng + biểu đồ có bảng chữ hỏng. Bảng của 194 claim này chưa kiểm H2: dùng
-   `scripts/review_g1_tables.py --config configs/experiments/x1_cloud_full_t0.yaml` và file
-   `data/processed_full/validation/exclude_candidates.txt`. Commit trước khi chạy G1.
-3. Cùng config: `STEP=check`, `STEP=b0`, `STEP=g1`, `STEP=report`. Không chạy lại parity.
+2. Danh sách loại đã có: `configs/experiments/x1_cloud_full_t0_exclude.txt` (81 claim = 72 claim H2 + lọc
+   tự động). Bảng của 194 claim bảng + biểu đồ chưa kiểm tay: nhóm này chỉ là thăm dò, kết luận về G1
+   lấy ở nhóm chỉ bảng. Danh sách bị khóa khi mở lượt chạy; muốn sửa thì sửa và commit trước bước 3.
+3. Đặt kết quả B0 T=0 đã chạy trên cùng máy (một file JSON, đủ 1.000 claim) vào
+   `outputs/b0_cloud/full_t0_run1/Qwen2.5-VL-7B-Instruct.json`, rồi kiểm:
+   `python -m sciverx b0-import --config configs/experiments/x1_cloud_full_t0.yaml`. Phải in
+   `1000/1000 claim`; claim bị ghép sai nội dung thì lệnh dừng. KHÔNG chạy `STEP=b0` (từng hết RAM).
+4. Cùng config: `STEP=check`, `STEP=g1` (IMG + G1), `STEP=report`. Không chạy lại parity 20 claim.
 
-Thời gian: khoảng 3,4 lần lượt 291 claim cho mỗi lượt B0 và G1.
+Đọc mục 3 của báo cáo: `IMG_vs_B0` (code nhóm có bám code gốc không), `G1_vs_IMG` (bảng chữ có ích không),
+từng nhóm ở các dòng `/table_only`, `/table+chart`, `/chart_only`.

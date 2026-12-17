@@ -1,6 +1,7 @@
 # X1 trên ĐỦ 1.000 claim validation, máy GPU thuê, TEMPERATURE 0 (bổ sung cho x1_cloud_g1_t0.yaml).
 # Câu hỏi: trên toàn bộ val (như paper báo cáo), đưa bảng dạng chữ thay ảnh bảng có giúp không?
-#   B0 = code SciVer gốc, T=0, 1.000 claim (scripts/b0_run_sciver.py), cùng máy.
+#   B0 = code SciVer gốc, T=0, 1.000 claim, cùng máy: NẠP file kết quả A40 đã có, không chạy lại.
+#   IMG = pipeline, S-oracle, T=0: bảng và biểu đồ đều là ảnh. IMG so B0: chỉ khác code; G1 so IMG: chỉ khác dạng bảng.
 #   G1 = pipeline, S-oracle, T=0: BẢNG đưa dạng chữ (G1), BIỂU ĐỒ vẫn là ảnh như code gốc.
 # Ba nhóm claim (validation): chỉ bảng 291 · bảng + biểu đồ 194 · chỉ biểu đồ 515.
 #   Nhóm chỉ biểu đồ: G1 nhận đúng prompt và ảnh như IMG (không có bảng để đổi; IMG ≈ B0 nhờ parity), nên chênh ở nhóm này
@@ -8,13 +9,14 @@
 #
 # Thư mục prep RIÊNG (data/processed_full) để không ghi đè prep 291 claim mà H2 và x1_cloud_g1_t0
 # đã khóa bằng sha256. Chạy prep cho config này (CPU), rồi:
-#   - lập danh sách loại: bảng của 291 claim chỉ bảng đã kiểm H2 (72 claim loại); bảng của 194 claim
-#     bảng + biểu đồ CHƯA kiểm: chạy scripts/g1_exclude_candidates.py và scripts/review_g1_tables.py
-#     với config này, kiểm tay, gộp vào configs/experiments/x1_cloud_full_t0_exclude.txt, COMMIT trước G1.
+#   - danh sách loại x1_cloud_full_t0_exclude.txt (81 claim) = 72 claim H2 + lọc tự động. Bảng của 194 claim
+#     bảng + biểu đồ CHƯA kiểm tay nên nhóm này chỉ là thăm dò; kết luận về G1 lấy ở nhóm chỉ bảng.
+#     Muốn kiểm tay thêm thì phải sửa và COMMIT danh sách TRƯỚC khi chạy (sha256 bị khóa vào manifest).
 # Chạy (máy thuê, sau x1_cloud_g1_t0 và parity của nó; cùng máy, cùng môi trường):
 #   CFG=configs/experiments/x1_cloud_full_t0.yaml STEP=prep   bash scripts/run_x1_cloud.sh
 #   CFG=configs/experiments/x1_cloud_full_t0.yaml STEP=check  bash scripts/run_x1_cloud.sh
-#   CFG=configs/experiments/x1_cloud_full_t0.yaml STEP=b0     bash scripts/run_x1_cloud.sh
+#   (đặt file B0 A40 đúng b0.raw_json; KHÔNG chạy STEP=b0: code gốc nạp cả 1.000 claim một lúc, từng hết RAM)
+#   python -m sciverx b0-import --config configs/experiments/x1_cloud_full_t0.yaml   # kiểm file B0 trước khi tốn GPU
 #   CFG=configs/experiments/x1_cloud_full_t0.yaml STEP=g1     bash scripts/run_x1_cloud.sh
 #   CFG=configs/experiments/x1_cloud_full_t0.yaml STEP=report bash scripts/run_x1_cloud.sh
 # Parity không chạy lại: dùng kết quả parity của x1_cloud_g1_t0 trên cùng máy.
@@ -23,8 +25,11 @@ base: x1_cloud_g1_t0.yaml
 experiment: x1_cloud_full_t0
 paths: {work: data/processed_full}
 selection: {allow_mixed: true, include_no_table: true}   # đủ 1.000 claim
+verifier:
+  table_conditions: [IMG, G1]
+  max_model_len: 49152      # prompt dài nhất trên 1.000 claim ~35.470 token + max_tokens 10.240 > 45.056
 b0:
   raw_json: outputs/b0_cloud/full_t0_run1/Qwen2.5-VL-7B-Instruct.json
   temperature: 0.0
 eval:
-  exclude_claims_file: configs/experiments/x1_cloud_full_t0_exclude.txt   # lập sau prep; xem trên
+  exclude_claims_file: configs/experiments/x1_cloud_full_t0_exclude.txt   # 81 claim; xem trên
