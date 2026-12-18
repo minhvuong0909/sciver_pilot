@@ -142,6 +142,68 @@ BM25 trên kho G1, 291 claim, `k_units = 50`: Hit@1 0,83 · Hit@3 0,96 · Recall
   thực tế khoảng 2–4; phần lớn sức nặng nằm ở kiểm số. Bộ phân loại dựa trên danh sách từ nối và so từ, chỉ
   ước lượng (đã xem tay các claim nhóm diễn giải).
 
+## Kiểm 54 claim fixed/broke của lượt PoT A40 (Claude gợi ý, chưa có người xác nhận)
+
+- Nguồn: `pot_a40_broke_claude.csv`, `pot_a40_fixed_claude.csv` (lưu ở `pot_results/20261218_pot_A40/review/`,
+  ngoài git). Cả 54 ghi chú bắt đầu bằng "[Claude gợi ý]": nguyên nhân do Claude đề xuất khi đọc trang kiểm tay,
+  **cần người xác nhận trước khi đưa vào luận văn**. Đã đối chiếu 11 claim (4, 18, 94, 202, 205, 260, 320, 557,
+  653, 818, 980) với bảng G1 và `POT/pot_trace.jsonl`: ô đã tra, kết quả tính và phép so đều khớp ghi chú.
+- Claim bị hỏng (28): B5 tính đúng nhưng model kết luận sai 9, B1 tra nhầm ô 7, B3 phép so không đúng điều claim
+  nói 6, X nhãn dataset đáng ngờ 4, B2 so quá chặt 2. Trong đó claim đúng (19): B1 5, B3 4, B5 4, X 4, B2 2;
+  claim sai (9): B5 5, B3 2, B1 2.
+- Claim được sửa (26): F1 nhờ phép tính 19 (73%), F3 đúng do may 6, F2 nhờ lý do khác 1.
+- Bảng G1 sai so với ảnh: 4/54 (569, 584, 747, 767); không claim nào có B4 là nguyên nhân chính.
+- Nhãn đáng ngờ (4 claim Entailed, cả bốn có claim = `origin_statement`): 30 (ImageNet100 tăng 3,4 chứ không
+  phải 3,1), 260 (0,073 chứ không phải 0,075), 341 (cột ChartQA bị gọi là "PDF page understanding"), 4 (EN+DE
+  không làm BLEU giảm một nửa; dấu * trong bảng có thể giải thích). Bỏ 4 claim này, claim đúng vẫn là 5 sửa / 15
+  hỏng, nên kết luận "PoT làm claim đúng tụt" giữ nguyên.
+- Kết luận "computed" của chẩn đoán sai hướng ở 3/54 (202, 205, 818): luật "có False → refute, toàn True →
+  support" không biết phép so được viết theo hướng của claim hay ngược lại. Số "phép tính đúng 62%" ở mục PoT
+  A40 vì vậy chỉ là ước lượng; tiêu chí chính không bị ảnh hưởng (dùng kết luận của model).
+- Không nguyên nhân nào áp đảo. B5: ở claim đúng, model bác vì phần diễn giải hoặc phần nằm ở biểu đồ không có
+  trong bảng (109, 569, 783); ở claim sai, model vẫn nói yes dù phép tính đã bác (205, 653, 980). B2 và một phần B3
+  là so không có dung sai, hoặc nhầm hiệu tuyệt đối với tương đối (18, 94, 320, 672). B1 có 3 claim mà số cần
+  kiểm nằm ở biểu đồ, không ở bảng (517, 769, 931).
+- Hệ quả cho bậc 2: code chỉ trả giá trị cho từng ý số; luật cố định so với dung sai và ra kết luận từng ý; ý diễn
+  giải chỉ cần không bị bác bỏ. Thiết kế này nhắm B5, B2 và một phần B3, tức tối đa 17/24 claim bị hỏng (không
+  tính X). Lỗi do số nằm ở biểu đồ cần bậc 3.
+
+## Đo lại chẩn đoán PoT trên đủ 177 claim có kết quả tính (chỉ phân tích, không cần GPU)
+
+- Dữ liệu: lượt `…4f70558a`, 177 claim POT tự sinh trong 407 claim có bảng. Script và kết quả trung gian:
+  `pot_results/20261218_pot_A40/review/{near_miss,value_rule}.{py,json}` (ngoài git). Dùng đáp án chỉ để chấm.
+- Claim đúng mà phép tính ra "bác" (40): 26 claim chỉ có boolean không đọc được (`"claim": false`,
+  `"claim_true"`…, tức model tự phán trong code); 14 claim có phép so đọc được, trong đó 4 là so sát ngưỡng hoặc
+  bằng đúng ngưỡng (4, 83, 94, 359), còn lại so sai đại lượng: hiệu tuyệt đối thay cho tương đối (18), phân số
+  thay cho phần trăm (96, 836), sai dấu (540), giá trị 0 hoặc thiếu (855, 867), số nằm ở biểu đồ (769).
+  **So quá chặt (B2) nhỏ trên toàn tập; lỗi chính là code kiểm sai điều claim nói (B3) hoặc giấu phán đoán.**
+- Thử luật chỉ dựa trên giá trị, trên chính kết quả đã có:
+  - "yes khi mọi con số trong claim đều có trong giá trị tra hoặc tính": 63,1% so với IMG 71,0% (claim đúng
+    30,9%). Chỉ 31% claim đúng có đủ số; 108/159 số bị thiếu ở claim đúng không phải ô của bảng (số suy ra, hoặc
+    lấy từ biểu đồ hay văn bản).
+  - "giữ kết luận IMG, chỉ bác khi có phép so tường minh với một con số của claim và lệch rõ": 70,6% → 71,2%,
+    claim đúng vẫn mất 7 (62 → 55), đúng các claim so sai đại lượng ở trên.
+- Kết luận: đề xuất bậc 2 "code trả giá trị, luật so với dung sai" (trước đó ước tối đa 17/24 claim hỏng) **không
+  được số liệu này ủng hộ**. Nút thắt là bước biến claim thành đúng đại lượng cần tính; luật quyết định đặt sau
+  bước đó không sửa được. Phần chưa kiểm: prompt bậc 2 hỏi thẳng "số trong claim / ô / công thức" có thể tách ý
+  tốt hơn prompt hiện tại, việc này cần GPU.
+- Giới hạn: tách số trong claim bằng regex; phép thử "số suy ra từ hai ô" quá dễ khớp (claim sai cũng khớp nhiều)
+  nên không dùng để kết luận.
+
+## Sửa diễn giải về POT_NOEXEC và lượt tự sửa (19/12/2026)
+
+- Trên 177 claim POT tự sinh (407 claim có bảng), POT và POT_NOEXEC đúng gần bằng nhau (69,5 so với 70,1; 25 và
+  26 claim lệch mỗi bên, p = 1,0) nhưng **khác kết luận ở 51/177 claim (29%)**. Kết quả chạy code làm model nói "no"
+  nhiều hơn: tỉ lệ "no" ở claim đúng 41% (NOEXEC 28%, IMG 22%), ở claim sai 78% (NOEXEC 70%, IMG 66%). Claim đúng:
+  POT kém NOEXEC (7 so với 16, p = 0,09); claim sai: POT hơn (18 so với 10, p = 0,18).
+- Vì vậy câu "chạy code không thêm giá trị so với chỉ cho xem code" ở mục PoT A40 là **sai**: kết quả chạy có làm
+  model đổi kết luận, nhưng thắng ở claim sai và thua ở claim đúng gần bằng nhau nên tổng không đổi. Thêm code vào
+  prompt (NOEXEC) đã đẩy về "no" một phần; chạy code đẩy thêm. Câu đúng: model **có** phản ứng với kết quả tính,
+  nhưng kết quả tính sai đủ thường để phần lợi bị triệt tiêu.
+- Lượt tự sửa: 146/231 lần (63%) model trả lại **đúng y** code cũ, trung vị độ giống 1,00, 198/231 giống từ 90% trở
+  lên. Prompt sửa đã kèm thông báo lỗi và nhãn ứng viên, nên "đưa lỗi cụ thể" không phải cách sửa; giả thuyết còn
+  lại (chưa thử): nhiệt độ > 0 cho riêng bước sửa, hoặc không đưa code cũ vào prompt sửa.
+
 ## Môi trường đã chạy
 
 Windows 11, không GPU, `.venv` Python 3.12: torch 2.15.0+cpu, sentence-transformers 6.3.0, docling 2.150.0, transformers (tokenizer). Docling trên PDF: ~25–60 giây/bài trên CPU. API `DocumentConverter` + `PdfFormatOption`, `TableItem.caption_text`, `export_to_html`, `prov[0].page_no` đã chạy thật.
