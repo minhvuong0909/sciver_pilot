@@ -42,3 +42,18 @@ Phễu cho mỗi claim: có khung bảng → model viết code → code chạy �
 
 Đọc tay: lọc `pot_claims.csv` theo `outcome_vs_img = broke` hoặc `pot_failure = model_ignored`, lấy `claim_id`,
 rồi xem code và ô đã tra trong `pot_trace.jsonl`, câu trả lời trong `POT/verifier_outputs.jsonl`.
+
+## Theo dõi trực tiếp từ máy nhà
+
+Chạy ở máy nhà (Git Bash), từ thư mục gốc repo, sau khi pod đã có IP và cổng:
+
+```bash
+bash scripts/pod_watch.sh <IP> <CỔNG> --run pot_cloud_t0
+```
+
+- Chạy nền `scripts/pull_pod_logs.sh`: mỗi 60 giây kéo `logs/`, `outputs/runs/`, `outputs/b0_cloud/` và trạng thái
+  pod (GPU, RAM, ổ đĩa, tiến trình) về `pod_logs/latest/`. Chỉ đọc trên pod.
+- Mở `scripts/pod_dashboard.py`: bảng vẽ lại mỗi 5 giây gồm trạng thái pod, tiến độ từng bước kèm cảnh báo (lô chậm
+  bất thường, câu bị cắt, lỗi, GPU/RAM gần đầy), sandbox PoT, claim có vấn đề mới nhất, các dòng cuối của log.
+- Ctrl+C dừng cả hai; log đã kéo về vẫn còn. Xem lại không cần pod: `python scripts/pod_dashboard.py --once`.
+- Bảng chỉ để xem. Điều khiển job vẫn làm trên pod (`tmux attach -t pot`).

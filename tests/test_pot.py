@@ -294,3 +294,42 @@ def test_sandbox_log_line_shows_errors_and_loose_matches(capsys):
     out = capsys.readouterr().out
     assert "validation-7" in out and "exec=FAIL LookupError" in out
     assert "1 loose: 'BERT'/'F1' -> 'RoBERTa'/'F1'" in out and "validation-9" not in out
+
+
+def test_pod_dashboard_renders_progress_problems_and_status(tmp_path):
+    import importlib.util
+    from datetime import datetime
+    spec = importlib.util.spec_from_file_location("dash", ROOT / "scripts" / "pod_dashboard.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    root = tmp_path / "pod_logs" / "latest"
+    run = root / "outputs" / "runs" / "20261219_pot_cloud_t0_validation_abcd1234"
+    (run / "POT").mkdir(parents=True)
+    (run / "IMG").mkdir()
+    (root / "logs").mkdir(parents=True)
+    t = lambda k, n, s, done, trunc=0, err=0: json.dumps({"time": f"2026-12-19T10:0{k}:00", "label": "pot POT", "chunk": k,  # noqa: E731
+                                                          "n": n, "seconds": s, "req_per_s": round(n / s, 2), "prompt_tokens": 1,
+                                                          "output_tokens": 1, "out_tok_per_s": 1, "max_output_tokens": 9000,
+                                                          "truncated": trunc, "errors": err, "done": done, "total": 192,
+                                                          "eta_s": 300, "gpu_mem_mb": 40000})
+    (run / "POT" / "timing.jsonl").write_text("\n".join([t(1, 64, 40, 64), t(2, 64, 41, 128), t(3, 64, 200, 192, 1, 1)]),
+                                              encoding="utf-8")
+    (run / "POT" / "claims_log.jsonl").write_text(json.dumps(
+        {"time": "2026-12-19T10:03:00", "step": "pot POT", "claim_id": "validation-181", "problems": ["truncated"],
+         "output_tokens": 10240, "error": "", "response_tail": "so the value is"}) + "\n{broken", encoding="utf-8")
+    (run / "POT" / "pot_trace.jsonl").write_text("\n".join(json.dumps(x) for x in [
+        {"claim_id": "validation-7", "code": "x", "exec_ok": False, "result": {}, "n_loose": 0, "error": "LookupError: row"},
+        {"claim_id": "validation-8", "code": "x", "exec_ok": True, "result": {"a": 1}, "n_loose": 1, "error": None}]),
+        encoding="utf-8")
+    (root / "pod_status.txt").write_text("gpu NVIDIA A40, 97 %, 47000 MiB, 46068 MiB\nram 48000 MB / 50000 MB\n"
+                                         "disk 30G / 50G (60%)\nproc 1234 05:01 python -m sciverx pot --config x\n",
+                                         encoding="utf-8")
+    (root / ".last_pull").write_text(datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+    (root / "logs" / "x1_cloud_pot_1.log").write_text("line a\nline b\n", encoding="utf-8")
+    frame = mod.render(root, "pot_cloud", 140, 10, 5)
+    for want in ("pot POT", "192/192", "lô cuối chậm", "có câu bị cắt", "GPU gần đầy", "RAM gần đầy",
+                 "validation-181", "truncated", "Sandbox PoT:", "chạy được 1", "khớp lỏng 1", "LookupError",
+                 "python -m sciverx pot", "line b"):
+        assert want in frame, want
+    assert "Entailed" not in frame and "Refuted" not in frame
+    assert mod.main([str(tmp_path / "pod_logs"), "--once"]) == 0

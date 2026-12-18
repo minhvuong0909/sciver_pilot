@@ -37,6 +37,15 @@ while true; do
     rm -f "$tmp"
     echo "[pull $ts] LỖI: $(tail -n 2 "$DEST/.pull_err.txt" | tr '\n' ' ')  (thử lại sau ${INTERVAL}s)"
   fi
+  # trạng thái pod (chỉ đọc): GPU, RAM của container, tiến trình đang chạy, ổ /workspace
+  "${SSH[@]}" 'echo "time $(date "+%F %T")"
+    nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total --format=csv,noheader 2>/dev/null | sed "s/^/gpu /"
+    m=$(cat /sys/fs/cgroup/memory.current 2>/dev/null); x=$(cat /sys/fs/cgroup/memory.max 2>/dev/null)
+    [ -n "$m" ] && echo "ram $((m / 1000000)) MB / $([ "$x" = max ] && echo max || echo $((x / 1000000))) MB"
+    df -h /workspace 2>/dev/null | tail -1 | awk "{print \"disk \" \$3 \" / \" \$2 \" (\" \$5 \")\"}"
+    ps -eo pid,etime,args | grep -E "sciverx|b0_run|run_x1|vllm" | grep -v grep | cut -c1-170 | sed "s/^/proc /"' \
+    > "$DEST/latest/pod_status.txt.tmp" 2>/dev/null && mv "$DEST/latest/pod_status.txt.tmp" "$DEST/latest/pod_status.txt"
+  date '+%F %T' > "$DEST/latest/.last_pull"
   [ "${ONCE:-0}" = "1" ] && break
   sleep "$INTERVAL"
 done
