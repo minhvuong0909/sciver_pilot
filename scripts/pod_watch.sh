@@ -6,6 +6,9 @@
 # Ctrl+C dừng cả hai; log đã kéo về vẫn ở <DEST>/latest. Chỉ đọc trên pod.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+if [ -d /workspace ] && [ -z "${ALLOW_ON_POD:-}" ]; then
+  echo "pod_watch.sh chạy ở MÁY NHÀ (Git Bash), không chạy trên pod."; exit 2
+fi
 IP=${1:?thiếu IP}; PORT=${2:?thiếu CỔNG}; shift 2
 DEST=${DEST:-pod_logs}
 PY=${PY:-python}

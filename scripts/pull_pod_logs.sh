@@ -13,6 +13,9 @@
 # mỗi 10 lần kéo. Chỉ ĐỌC trên pod, không xóa hay sửa gì ở đó. Mất kết nối thì thử lại ở lần sau.
 # Dừng: Ctrl+C.
 set -uo pipefail
+if [ -d /workspace ] && [ -z "${ALLOW_ON_POD:-}" ]; then
+  echo "Script này chạy ở MÁY NHÀ (Git Bash), không chạy trên pod. Trên pod chỉ chạy job trong tmux."; exit 2
+fi
 IP=${1:?thiếu IP}; PORT=${2:?thiếu CỔNG}; DEST=${3:-pod_logs}
 KEY=${KEY:-$HOME/.ssh/runpod_ed25519}
 REMOTE=${REMOTE:-/workspace/sciver_pilot_x1}
@@ -29,13 +32,15 @@ while true; do
   if "${SSH[@]}" "cd '$REMOTE' && tar -czf - --ignore-failed-read \$(ls -d logs outputs/runs outputs/b0_cloud \
         data/processed_tables/validation/pot_coverage.json data/processed_tables/validation/transparent_images.json \
         2>/dev/null)" > "$tmp" 2>"$DEST/.pull_err.txt" && [ -s "$tmp" ]; then
-    tar -xzf "$tmp" -C "$DEST/latest" && echo "[pull $ts] ok ($(du -h "$tmp" | cut -f1))"
+    tar -xzf "$tmp" -C "$DEST/latest" && echo "[pull $ts] ok ($(du -h "$tmp" | cut -f1))" \
+      && date '+%F %T' > "$DEST/latest/.last_pull" && rm -f "$DEST/latest/.pull_error"
     if [ $((n % 10)) -eq 1 ]; then mv "$tmp" "$DEST/snapshots/$ts.tgz"; else rm -f "$tmp"; fi
     last=$(ls -t "$DEST"/latest/logs/*.log 2>/dev/null | head -1)
     [ -n "$last" ] && echo "  log mới nhất: $last" && tail -n 3 "$last" | sed 's/^/    /'
   else
     rm -f "$tmp"
     echo "[pull $ts] LỖI: $(tail -n 2 "$DEST/.pull_err.txt" | tr '\n' ' ')  (thử lại sau ${INTERVAL}s)"
+    { echo "$ts"; tail -n 2 "$DEST/.pull_err.txt"; } > "$DEST/latest/.pull_error"
   fi
   # trạng thái pod (chỉ đọc): GPU, RAM của container, tiến trình đang chạy, ổ /workspace
   "${SSH[@]}" 'echo "time $(date "+%F %T")"
@@ -45,7 +50,6 @@ while true; do
     df -h /workspace 2>/dev/null | tail -1 | awk "{print \"disk \" \$3 \" / \" \$2 \" (\" \$5 \")\"}"
     ps -eo pid,etime,args | grep -E "sciverx|b0_run|run_x1|vllm" | grep -v grep | cut -c1-170 | sed "s/^/proc /"' \
     > "$DEST/latest/pod_status.txt.tmp" 2>/dev/null && mv "$DEST/latest/pod_status.txt.tmp" "$DEST/latest/pod_status.txt"
-  date '+%F %T' > "$DEST/latest/.last_pull"
   [ "${ONCE:-0}" = "1" ] && break
   sleep "$INTERVAL"
 done

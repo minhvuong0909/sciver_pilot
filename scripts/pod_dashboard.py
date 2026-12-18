@@ -117,6 +117,11 @@ def render(root: Path, pattern: str | None, width: int, n_claims: int, n_tail: i
     col = GRN if age is not None and age < 180 else RED
     L.append(f"{BOLD}Theo dõi pod{RST}  ·  {root}  ·  kéo gần nhất: {col}{last_pull or 'chưa có'}"
              f"{f' ({age:.0f}s trước)' if age is not None else ''}{RST}  ·  {datetime.now():%H:%M:%S}")
+    err = root / ".pull_error"
+    if err.exists():
+        L.append(f"{RED}KÉO LOG LỖI: {' '.join(err.read_text(encoding='utf-8', errors='replace').split())[:180]}{RST}")
+    if Path("/workspace").is_dir():
+        L.append(f"{RED}Bảng này đang chạy TRÊN POD. Hãy chạy pod_watch.sh ở máy nhà (Git Bash).{RST}")
     st = pod_status(root)
     for g in st["gpu"]:
         parts = [x.strip() for x in g.split(",")]
