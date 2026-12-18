@@ -12,7 +12,9 @@ from sciverx.llm import ScriptedLLM
 from sciverx.m1_prepare import tables_path
 from sciverx.m1_prepare.units import whitespace_counter as wc
 from sciverx.pot import prompts as pp
-from sciverx.pot.sandbox import check_code, extract_code, run_code
+from sciverx.pot.prompts import cells_used
+from sciverx.pot.sandbox import check_code, extract_code, run_code, trim_unparsable
+from sciverx.pot.stage import _attempt
 from sciverx.pot.table_frame import describe, frame_ok, table_frame
 from sciverx.schemas import SourceCell, TableRecord, VerifierOutput, VerifierRequest
 from sciverx.utils.io import read_jsonl
@@ -463,3 +465,51 @@ def test_pot_review_rejects_wrong_split(tmp_path, mini_sciver):
     run = _pot_review_run(tmp_path, mini_sciver)
     with pytest.raises(ValueError, match="split"):
         pr.build_items(run, mini_sciver, split="test")
+
+
+# ------------------------------------------------------------------ sửa sau lượt A40: tra ô, code bị cắt
+
+def test_cell_falls_back_to_swapped_labels_and_marks_them():
+    f = table_frame(TWO_LEVEL, "T1")
+    r = run_code("result = {'x': cell('T1', 'CIFAR / Acc', 'Ours')}", [f])
+    assert r.ok and r.result == {"x": 92.4}
+    lk = r.lookups[0]
+    assert lk["match"] == "loose" and lk["swapped"] and lk["row"] == "Ours" and lk["col"] == "CIFAR / Acc"
+    assert "row and column swapped" in cells_used(r.lookups)
+    # không tìm được theo cả hai chiều → vẫn báo lỗi của lần tra gốc
+    r = run_code("result = {'x': cell('T1', 'GPT', 'Acc')}", [f])
+    assert not r.ok and "row 'GPT'" in r.error
+
+
+def test_cell_finds_row_by_a_unique_text_cell():
+    # cột đầu là số (ngân sách), tên phương pháp nằm ở cột "Method"
+    f = table_frame(_rec([_c(0, 0, "Budget", True), _c(0, 1, "Method", True), _c(0, 2, "R1", True),
+                          _c(1, 0, "1024"), _c(1, 1, "Raptor"), _c(1, 2, "0.338"),
+                          _c(2, 0, "1024"), _c(2, 1, "CORAG"), _c(2, 2, "0.411"),
+                          _c(3, 0, "2048"), _c(3, 1, "Raptor"), _c(3, 2, "0.350")]), "T1")
+    r = run_code("result = {'x': cell('T1', 'CORAG', 'R1')}", [f])
+    assert r.ok and r.result == {"x": 0.411} and r.lookups[0]["row_by_text"]
+    assert "row found by a text cell" in cells_used(r.lookups)
+    r = run_code("result = {'x': cell('T1', 'Raptor', 'R1')}", [f])     # hai hàng → không đoán
+    assert not r.ok and r.error.startswith("LookupError")
+
+
+def test_trim_unparsable_drops_cut_lines_only_when_result_survives():
+    code = "result = {}\nresult['a'] = 1\nresult['b'] = cell('T1', 'Ours"
+    assert trim_unparsable(code) == ("result = {}\nresult['a'] = 1", 1)
+    assert trim_unparsable("result = {'a': 1}") == ("result = {'a': 1}", 0)
+    assert trim_unparsable("x = 1\ny = (") == ("x = 1\ny = (", 0)          # phần còn lại không gán result
+
+
+def test_truncated_code_is_trimmed_before_running():
+    f = table_frame(TWO_LEVEL, "T1")
+    code = "result = {}\nresult['acc'] = cell('T1', 'Ours', 'Acc')\nresult['x'] = cell('T1', 'Ou"
+    a = _attempt(code, [f], 5, None, truncated=True)
+    assert a["exec_ok"] and a["result"] == {"acc": 92.4} and a["n_cut_lines"] == 1
+    a = _attempt(code, [f], 5, None)                                     # không bị cắt → không đụng tới
+    assert not a["exec_ok"] and a["error"].startswith("SyntaxError") and "n_cut_lines" not in a
+
+
+def test_functions_in_result_are_stable():
+    f = table_frame(TWO_LEVEL, "T1")
+    assert run_code("result = {'f': cell}", [f]).result == {"f": "<function>"}

@@ -113,6 +113,21 @@ BM25 trên kho G1, 291 claim, `k_units = 50`: Hit@1 0,83 · Hit@3 0,96 · Recall
 - Bước tiếp: kiểm tay 54 claim fixed/broke (`scripts/review_pot.py`) để tách nguyên nhân phép tính sai
   trước khi chọn thiết kế tiếp.
 
+## Sửa sandbox PoT sau lượt A40 (chạy lại trên CPU, chưa có kết luận mới)
+
+- Dựng lại prep 485 claim trên máy nhà: sha256 `gold.jsonl`, `claims_input.jsonl`, `tables/G1.jsonl` trùng
+  với pod. `scripts/pot_replay_sandbox.py` chạy lại sandbox trên code model đã viết của lượt `…4f70558a`
+  (lượt đầu và lượt tự sửa), không gọi model: bản code cũ cho lại đúng 189 claim có kết quả.
+- Ba sửa ở sandbox: tra ô đổi chiều khi bảng xoay ngang (`swapped`), tìm hàng theo ô chữ duy nhất khi nhãn
+  nằm ở cột khác (`row_by_text`), bỏ dòng cuối dở của code bị cắt ở 1.024 token (`n_cut_lines`). Kết quả
+  chạy lại: 189 → 218 claim có kết quả (thêm 29, mất 0); SyntaxError 34 → 3; LookupError 104 → 98.
+- Rủi ro: tra đổi chiều có thể lấy sai ô khi nhãn thật bị mất (vd `validation-305`, hàng "None" thành cột
+  "None"); mọi ô tra theo cách này được ghi là khớp lỏng và hiện trong khối bằng chứng.
+- Đây là sửa **sau khi đã thấy kết quả val**: chỉ là thí nghiệm khám phá, chưa đổi kết luận của lượt A40.
+  Muốn biết ảnh hưởng tới độ chính xác phải chạy lại lượt 2 trên GPU; con số chính thức phải lấy trên test.
+- Còn lại (cần đổi khung bảng, tức đổi prompt, phải chạy GPU mới đo được): tiêu đề cột mất (`C1`, `C2`),
+  nhãn hàng mất (`R1`, `R2`), hàng tiêu đề nằm trong thân bảng, model gọi bảng không có (`T2`, `T3`).
+
 ## Môi trường đã chạy
 
 Windows 11, không GPU, `.venv` Python 3.12: torch 2.15.0+cpu, sentence-transformers 6.3.0, docling 2.150.0, transformers (tokenizer). Docling trên PDF: ~25–60 giây/bài trên CPU. API `DocumentConverter` + `PdfFormatOption`, `TableItem.caption_text`, `export_to_html`, `prov[0].page_no` đã chạy thật.

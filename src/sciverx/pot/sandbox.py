@@ -46,6 +46,25 @@ def extract_code(response: str) -> str | None:
     return code or None
 
 
+def trim_unparsable(code: str, max_cut: int = 40) -> tuple[str, int]:
+    """Code bị cắt giữa chừng (chạm max_tokens): bỏ dần các dòng cuối tới khi cú pháp hợp lệ.
+    Trả (code, số dòng đã bỏ); không cứu được (hoặc phần còn lại không gán `result`) thì trả nguyên code, 0."""
+    try:
+        ast.parse(code)
+        return code, 0
+    except SyntaxError:
+        pass
+    lines = code.splitlines()
+    for cut in range(1, min(max_cut, len(lines) - 1) + 1):
+        head = "\n".join(lines[:-cut])
+        try:
+            ast.parse(head)
+        except SyntaxError:
+            continue
+        return (head, cut) if _BARE_RESULT.search(head) else (code, 0)
+    return code, 0
+
+
 def check_code(code: str) -> str | None:
     """Lý do từ chối, hoặc None nếu được chạy."""
     try:
@@ -98,14 +117,40 @@ def _table(t):
         raise LookupError(f"unknown table {t!r}; tables: {list(FRAMES)}")
     return FRAMES[t]
 
+def _row_by_text(f, want):
+    """Hàng duy nhất có một ô chữ (không phải số) đúng bằng `want` (tên nằm ở cột khác cột nhãn)."""
+    w = _norm(want)
+    hits = [x["label"] for x in f["rows"]
+            if any(cv["num"] is None and _norm(cv["text"]) == w for cv in x["cells"].values())]
+    return hits[0] if len(hits) == 1 else None
+
 def _cell(t, row, col):
+    """Ô (hàng, cột). Không tìm được thì thử: (1) đổi chỗ hai nhãn (bảng xoay ngang so với cách model đọc
+    ảnh), (2) tìm hàng duy nhất có ô chữ đúng bằng nhãn hàng (tên nằm ở cột khác cột nhãn). Cả hai ghi là
+    khớp lỏng (kèm swapped / row_by_text) để kiểm và để model thấy trong khối bằng chứng."""
     f = _table(t)
-    r, mr = _find([x["label"] for x in f["rows"]], row, "row", t)
-    c, mc = _find(f["columns"], col, "column", t)
+    labels = [x["label"] for x in f["rows"]]
+    swapped = via_text = False
+    try:
+        r, mr = _find(labels, row, "row", t)
+        c, mc = _find(f["columns"], col, "column", t)
+    except LookupError as first:
+        try:
+            r, mr = _find(labels, col, "row", t)
+            c, mc = _find(f["columns"], row, "column", t)
+            swapped = True
+        except LookupError:
+            r = _row_by_text(f, row)
+            if r is None:
+                raise first from None
+            c, mc = _find(f["columns"], col, "column", t)
+            mr = "loose"
+            via_text = True
     v = next(x for x in f["rows"] if x["label"] == r)["cells"][c]
     if len(LOOKUPS) < 100:
         LOOKUPS.append({"table": t, "row": r, "col": c, "asked_row": str(row), "asked_col": str(col),
-                        "value": v["text"], "match": "exact" if mr == mc == "exact" else "loose"})
+                        "value": v["text"], "match": "exact" if mr == mc == "exact" and not swapped else "loose",
+                        **({"swapped": True} if swapped else {}), **({"row_by_text": True} if via_text else {})})
     return v
 
 def _col(col, more):
@@ -194,6 +239,8 @@ def _js(x):
         return {str(k): _js(v) for k, v in list(x.items())[:50]}
     if isinstance(x, (list, tuple, set)):
         return [_js(v) for v in list(x)[:50]]
+    if callable(x):
+        return "<function>"   # repr có địa chỉ bộ nhớ: mỗi lần chạy một khác
     return str(x)
 
 buf = io.StringIO()

@@ -22,7 +22,7 @@ from sciverx.evaluation.gold_access import load_gold
 from sciverx.m1_prepare import work_dir
 from sciverx.pot.prompts import (CODE_PROMPT_ID, DECIDE_PROMPT_ID, REPAIR_PROMPT_ID, code_prompt, evidence_block,
                                  insert_block, repair_prompt)
-from sciverx.pot.sandbox import extract_code, run_code
+from sciverx.pot.sandbox import extract_code, run_code, trim_unparsable
 from sciverx.pot.table_frame import describe, frame_ok, table_frame
 from sciverx.schemas import ClaimInput, OracleEvidenceLocator, VerifierOutput
 from sciverx.utils.claim_list import check_locked, exclude_file_info
@@ -149,7 +149,8 @@ def run(cfg: dict, args, llm=None, load_image=preprocess_image) -> int:
         code = extract_code(o.response) if o.status != "error" else None
         first[(cid, sname)] = _attempt(code, frames[cid], pcfg["timeout_s"],
                                        None if code else ("no code block" if o.status != "error"
-                                                          else f"model error: {o.error}"))
+                                                          else f"model error: {o.error}"),
+                                       truncated=o.finish_reason == "length")
     timing["sandbox_s"] = round(time.monotonic() - t_pass, 1)
 
     # ---- tự sửa một lần: code lỗi, không có code, hoặc kết quả rỗng → gửi lại kèm code cũ và lỗi
@@ -182,7 +183,8 @@ def run(cfg: dict, args, llm=None, load_image=preprocess_image) -> int:
                 code = extract_code(o.response) if o.status != "error" else None
                 second[(b.request.claim_id, s["name"])] = _attempt(
                     code, frames[b.request.claim_id], pcfg["timeout_s"],
-                    None if code else ("no code block" if o.status != "error" else f"model error: {o.error}"))
+                    None if code else ("no code block" if o.status != "error" else f"model error: {o.error}"),
+                    truncated=o.finish_reason == "length")
         timing["repair_s"] = round(time.monotonic() - t_pass, 1)
 
     trace = {}
@@ -255,12 +257,17 @@ def run(cfg: dict, args, llm=None, load_image=preprocess_image) -> int:
     return 0
 
 
-def _attempt(code: str | None, frames: list[dict], timeout_s: float, no_code_reason: str | None) -> dict:
+def _attempt(code: str | None, frames: list[dict], timeout_s: float, no_code_reason: str | None,
+             truncated: bool = False) -> dict:
+    """Chạy code; code bị cắt (truncated) thì bỏ các dòng cuối dở trước (`trim_unparsable`)."""
+    n_cut = 0
+    if code and truncated:
+        code, n_cut = trim_unparsable(code)
     res = run_code(code, frames, timeout_s) if code else None
     lookups = res.lookups if res else []
     return {"code": code, "exec_ok": bool(res and res.ok), "result": res.result if res else {},
             "lookups": lookups, "n_loose": sum(lk["match"] == "loose" for lk in lookups),
-            "error": res.error if res else no_code_reason}
+            "error": res.error if res else no_code_reason, **({"n_cut_lines": n_cut} if n_cut else {})}
 
 
 def sandbox_line(t: dict) -> str:
@@ -277,6 +284,8 @@ def sandbox_line(t: dict) -> str:
         lk += f" ({len(loose)} loose: " + ", ".join(f"{x['asked_row']!r}/{x['asked_col']!r} -> {x['row']!r}/{x['col']!r}"
                                                      for x in loose[:3]) + ")"
     fix = " (repaired)" if t.get("repaired") else (" (repair failed)" if "attempt2" in t else "")
+    if t.get("n_cut_lines"):
+        fix += f" (cut {t['n_cut_lines']} truncated lines)"
     line = f"[pot sandbox] {t['claim_id']:<16} {status[:160]}{fix}{lk}"
     return line.encode("ascii", "backslashreplace").decode("ascii")
 
