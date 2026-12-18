@@ -44,6 +44,7 @@ paths: {work: data/processed_tables}
 selection: {allow_mixed: true, include_no_table: false}   # 485 claim có bảng
 verifier:
   table_conditions: [IMG]
+  log_claims: all          # log từng claim trong lô (all | problems | none); không đổi kết quả, không in nhãn
 eval:
   reference: IMG
 pot:

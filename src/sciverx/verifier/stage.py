@@ -135,7 +135,9 @@ def run_verify(cfg: dict, args, llm=None, count: Callable[[str], int] | None = N
                               chunk_size=vcfg.get("chunk_size", 64),
                               on_chunk=ChunkLogger(f"verify {cond}", len(inputs) * len(samples) - len(done),
                                                    run_dir / cond / "timing.jsonl",
-                                                   then=lambda chunk, p=out_path: append_jsonl(p, chunk)),
+                                                   then=lambda chunk, p=out_path: append_jsonl(p, chunk),
+                                                   log_claims=vcfg.get("log_claims", "problems"),
+                                                   max_tokens=vcfg.get("max_tokens", 10240)),
                               isolate=crash.isolated(), give_up=give_up)
         except EngineFatal as exc:
             crash.record(exc.keys, str(exc))

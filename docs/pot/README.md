@@ -8,6 +8,8 @@ Sau mỗi lượt chạy PoT (`STEP=g1`, `STEP=pot`), các file dưới đây ch
 | File | Nội dung | Dùng để |
 | --- | --- | --- |
 | `logs/x1_cloud_<step>_*.log` | Toàn bộ màn hình: môi trường (GPU, vLLM, torch, transformers), sha256 dữ liệu prep, mỗi lô một dòng | Xem lại lượt chạy, lỗi sập |
+| Màn hình / log, dưới mỗi dòng lô | **Mỗi claim một dòng** (`verifier.log_claims`: `all` mọi claim, `problems` chỉ claim có vấn đề, `none`): trạng thái, kết luận đọc được, token vào/ra, số lần thử, cờ lỗi/bị cắt/gần hết max_tokens/không đọc được kết luận, đuôi câu trả lời khi có vấn đề. Sau lượt viết code, mỗi claim một dòng `[pot sandbox]`: code chạy được không, lỗi, số ô tra, khớp lỏng (nhãn model viết → nhãn thật). Không in nhãn đúng/sai | Thấy ngay claim nào hỏng, trong lô nào |
+| `<run_dir>/<điều kiện>/claims_log.jsonl` | Như dòng trên, cho mọi claim, dạng máy đọc được | Lọc sau khi chạy |
 | `<run_dir>/<điều kiện>/timing.jsonl` | Mỗi lô một dòng: số request, giây, req/s, token vào/ra, token ra lớn nhất, số bị cắt, lỗi, ETA, bộ nhớ GPU | **Điểm nghẽn tốc độ**: lô chậm, câu trả lời quá dài, GPU gần đầy |
 | `<run_dir>/manifest.json` | Config, commit, môi trường của lượt verify, số lỗi theo loại | Đối chiếu môi trường IMG với PoT |
 | `<run_dir>/POT/code_outputs.jsonl` | Lượt 1: code model viết (nguyên văn) | Đọc code của claim hỏng |

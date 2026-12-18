@@ -113,13 +113,15 @@ def run(cfg: dict, args, llm=None, load_image=preprocess_image) -> int:
     common = dict(run_id=run_id, system=vcfg.get("system", "P0"), setting="S-oracle", load_image=load_image,
                   max_retries=vcfg.get("max_retries", 1), chunk_size=vcfg.get("chunk_size", 64))
     code_path = pdir / "code_outputs.jsonl"
+    log_claims = vcfg.get("log_claims", "problems")
     timing: dict[str, float] = {}
     t_pass = time.monotonic()
     try:
         done_code = _done(code_path)
         run_samples(llm, code_inputs, samples, pcfg["code_max_tokens"], table_condition="IMG", done=done_code,
                     on_chunk=ChunkLogger("pot code", len(code_inputs) * len(samples) - len(done_code),
-                                         pdir / "timing.jsonl", then=lambda ch: append_jsonl(code_path, ch)),
+                                         pdir / "timing.jsonl", then=lambda ch: append_jsonl(code_path, ch),
+                                         log_claims=log_claims, max_tokens=pcfg["code_max_tokens"]),
                     **common)
     except EngineFatal as exc:
         print(f"[pot] ENGINE SẬP ở lượt viết code: {exc}; chạy lại đúng lệnh để tiếp tục")
@@ -134,7 +136,7 @@ def run(cfg: dict, args, llm=None, load_image=preprocess_image) -> int:
     old = {(t["claim_id"], t["sample_name"]): t for t in
            (json.loads(x) for x in trace_path.read_text(encoding="utf-8").splitlines() if x.strip())} \
         if trace_path.exists() else {}
-    trace = {}
+    trace, new_trace = {}, []
     for (cid, sname), o in codes.items():
         prev = old.get((cid, sname))
         if prev and prev.get("code_request_hash") == o.request_hash:
@@ -142,6 +144,7 @@ def run(cfg: dict, args, llm=None, load_image=preprocess_image) -> int:
             continue
         code = extract_code(o.response) if o.status != "error" else None
         res = run_code(code, frames[cid], pcfg["timeout_s"]) if code else None
+        new_trace.append((cid, sname))
         trace[(cid, sname)] = {"claim_id": cid, "sample_name": sname, "code_request_hash": o.request_hash,
                                "code": code, "exec_ok": bool(res and res.ok),
                                "result": res.result if res else {},
@@ -150,6 +153,7 @@ def run(cfg: dict, args, llm=None, load_image=preprocess_image) -> int:
                                "error": (res.error if res else "no code block" if o.status != "error"
                                          else f"model error: {o.error}")}
     write_jsonl(trace_path, [trace[k] for k in sorted(trace)])
+    log_sandbox([trace[k] for k in new_trace], log_claims)
     timing["sandbox_s"] = round(time.monotonic() - t_pass, 1)
 
     # ---- lượt 2: từng biến thể, prompt IMG + khối bằng chứng
@@ -175,6 +179,10 @@ def run(cfg: dict, args, llm=None, load_image=preprocess_image) -> int:
             copies = reuse_img_outputs(inputs, img_outs, s, name, _done(out_path))
             if copies:
                 append_jsonl(out_path, copies)
+                ids = [o.claim_id for o in copies]
+                # chỉ ASCII: console Windows (cp1252) không in được tiếng Việt
+                print(f"[pot {name}] reused IMG answers (identical request) for {len(ids)} claims"
+                      + (f": {' '.join(ids)}" if log_claims == "all" else ""), flush=True)
             reused[name] += sum(o.reused_from == "IMG" and o.sample_name == s["name"]
                                 for o in load_previous_outputs(out_path).values())
             try:
@@ -182,7 +190,9 @@ def run(cfg: dict, args, llm=None, load_image=preprocess_image) -> int:
                 run_samples(llm, inputs, [s], vcfg.get("max_tokens", 10240), table_condition=name, done=done_dec,
                             on_chunk=ChunkLogger(f"pot {name}", len(inputs) - len(done_dec),
                                                  run_dir / name / "timing.jsonl",
-                                                 then=lambda ch, p=out_path: append_jsonl(p, ch)), **common)
+                                                 then=lambda ch, p=out_path: append_jsonl(p, ch),
+                                                 log_claims=log_claims, max_tokens=vcfg.get("max_tokens", 10240)),
+                            **common)
             except EngineFatal as exc:
                 print(f"[pot] ENGINE SẬP ở {name}: {exc}; chạy lại đúng lệnh để tiếp tục")
                 return EXIT_ENGINE_CRASH
@@ -204,6 +214,34 @@ def run(cfg: dict, args, llm=None, load_image=preprocess_image) -> int:
     print(f"[pot] {summary['n_claims']} table claims, {summary['n_with_frames']} with usable tables, "
           f"code {summary['n_code']}, exec ok {summary['n_exec_ok']}, non-empty {summary['n_nonempty']} -> {run_dir}")
     return 0
+
+
+def sandbox_line(t: dict) -> str:
+    """Một dòng cho một claim sau sandbox: code có chạy không, lỗi, số ô tra, khớp lỏng, số khóa kết quả."""
+    if not t.get("code"):
+        status = f"NO CODE ({t.get('error') or '-'})"
+    elif not t.get("exec_ok"):
+        status = f"exec=FAIL {t.get('error') or ''}"
+    else:
+        status = f"exec=ok result {len(t.get('result') or {})} keys"
+    loose = [lk for lk in t.get("lookups") or [] if lk["match"] == "loose"]
+    lk = f" | lookups {len(t.get('lookups') or [])}"
+    if loose:
+        lk += f" ({len(loose)} loose: " + ", ".join(f"{x['asked_row']!r}/{x['asked_col']!r} -> {x['row']!r}/{x['col']!r}"
+                                                     for x in loose[:3]) + ")"
+    line = f"[pot sandbox] {t['claim_id']:<16} {status[:160]}{lk}"
+    return line.encode("ascii", "backslashreplace").decode("ascii")
+
+
+def log_sandbox(traces: list[dict], log_claims: str) -> None:
+    """In kết quả sandbox của các claim vừa chạy: "all" mọi claim; "problems" claim không có code, code lỗi,
+    kết quả rỗng hoặc có khớp lỏng; "none" không in. Không có nhãn."""
+    if log_claims == "none":
+        return
+    for t in traces:
+        bad = not t.get("exec_ok") or not t.get("result") or t.get("n_loose", 0) > 0
+        if log_claims == "all" or bad:
+            print(sandbox_line(t), flush=True)
 
 
 def _rt_key(rt: dict) -> tuple:

@@ -253,3 +253,44 @@ def test_transparent_image_counter_separates_black_from_harmless(tmp_path):
     b, w, o = (mod.inspect_image(tmp_path / f) for f in ("black.png", "white.png", "opaque.png"))
     assert b["transparent"] and b["black"] and b["dark_share"] == 1.0
     assert w["transparent"] and not w["black"] and not o["transparent"] and not o["black"]
+
+
+def test_per_claim_log_lines_flag_problems_without_labels(tmp_path, capsys):
+    from sciverx.utils.progress import ChunkLogger, claim_record
+    base = dict(run_id="r", system="P0", evidence_setting="S-oracle", table_condition="POT", prompt_id="p",
+                request_hash="h", sample_name="t0", temperature=0.0, seed=0, n_images=1)
+    ok = VerifierOutput(claim_id="validation-1", response="... Answer: yes", finish_reason="stop", pred_new=True,
+                        prompt_tokens=900, output_tokens=300, **base)
+    cut = VerifierOutput(claim_id="validation-2", response="long reasoning", finish_reason="length",
+                         status="parse_error", prompt_tokens=900, output_tokens=1000, **base)
+    err = VerifierOutput(claim_id="validation-3", response="", finish_reason="error", status="error",
+                         error="CUDA error: out of memory", **base)
+    assert claim_record(cut)["problems"] == ["no_verdict", "truncated"]
+    assert claim_record(ok, max_tokens=360)["problems"] == ["near_max_tokens"]
+    log = ChunkLogger("pot POT", 3, tmp_path / "POT" / "timing.jsonl", log_claims="problems", max_tokens=10240)
+    log([ok, cut, err])
+    out = capsys.readouterr().out
+    assert "[pot POT] chunk 1" in out and "validation-2" in out and "TRUNCATED" in out and "validation-3" in out
+    assert "validation-1 " not in out                                   # claim ổn: không in ở chế độ problems
+    lines = [json.loads(x) for x in (tmp_path / "POT" / "claims_log.jsonl").read_text("utf-8").splitlines()]
+    assert [r["claim_id"] for r in lines] == ["validation-1", "validation-2", "validation-3"]
+    assert not any(k in json.dumps(lines) for k in ("label", "Entailed", "Refuted", "correct"))
+    ChunkLogger("x", 1, None, log_claims="all")([ok])
+    assert "validation-1" in capsys.readouterr().out
+    with pytest.raises(ValueError):
+        ChunkLogger("x", 1, None, log_claims="some")
+
+
+def test_sandbox_log_line_shows_errors_and_loose_matches(capsys):
+    from sciverx.pot.stage import log_sandbox
+    traces = [{"claim_id": "validation-7", "code": "x", "exec_ok": False, "result": {}, "n_loose": 0,
+               "error": "LookupError: row 'GPT-4' not found uniquely in T1", "lookups": []},
+              {"claim_id": "validation-8", "code": "x", "exec_ok": True, "result": {"a": 1}, "n_loose": 1,
+               "error": None, "lookups": [{"table": "T1", "row": "RoBERTa", "col": "F1", "asked_row": "BERT",
+                                           "asked_col": "F1", "value": "91.0", "match": "loose"}]},
+              {"claim_id": "validation-9", "code": "x", "exec_ok": True, "result": {"a": 1}, "n_loose": 0,
+               "error": None, "lookups": []}]
+    log_sandbox(traces, "problems")
+    out = capsys.readouterr().out
+    assert "validation-7" in out and "exec=FAIL LookupError" in out
+    assert "1 loose: 'BERT'/'F1' -> 'RoBERTa'/'F1'" in out and "validation-9" not in out
