@@ -76,6 +76,7 @@ case "$STEP" in
     step "Chuẩn bị claim và bảng G1 (CPU) vào $WORK"
     for s in select sources gold normalize; do python -m sciverx "$s" --config "$CFG" || exit 1; done
     python scripts/g1_exclude_candidates.py --config "$CFG" --out "$WORK/exclude_candidates.txt" || exit 1
+    python scripts/count_transparent_images.py --config "$CFG" || exit 1   # ảnh nền đen (báo kèm, không chặn)
     echo "Tiếp: kiểm tay bảng chưa có H2 (scripts/review_g1_tables.py --config $CFG), lập và commit eval.exclude_claims_file"
     ;;
   check)

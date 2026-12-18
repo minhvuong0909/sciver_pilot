@@ -221,3 +221,19 @@ def test_reuse_requires_same_hash_sample_and_ok_status():
     assert reuse_img_outputs([b], {("c1", "t0"): ok}, s, "POT", {("c1", "t0"): "h"}) == []          # đã có
     for change in ({"request_hash": "other"}, {"status": "error"}, {"seed": 1}, {"temperature": 1.0}):
         assert reuse_img_outputs([b], {("c1", "t0"): ok.model_copy(update=change)}, s, "POT", {}) == []
+
+
+def test_transparent_image_counter_separates_black_from_harmless(tmp_path):
+    import importlib.util
+    from PIL import Image
+    spec = importlib.util.spec_from_file_location("cti", ROOT / "scripts" / "count_transparent_images.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    black = Image.new("RGBA", (40, 40), (0, 0, 0, 0))                # nền trong suốt, màu dưới là đen
+    black.paste((0, 0, 0, 255), (5, 5, 35, 10))                        # "chữ" đen
+    black.save(tmp_path / "black.png")
+    Image.new("RGBA", (40, 40), (255, 255, 255, 0)).save(tmp_path / "white.png")   # trong suốt, dưới là trắng
+    Image.new("RGB", (40, 40), (255, 255, 255)).save(tmp_path / "opaque.png")
+    b, w, o = (mod.inspect_image(tmp_path / f) for f in ("black.png", "white.png", "opaque.png"))
+    assert b["transparent"] and b["black"] and b["dark_share"] == 1.0
+    assert w["transparent"] and not w["black"] and not o["transparent"] and not o["black"]

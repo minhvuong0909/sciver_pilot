@@ -1,5 +1,5 @@
-# PoT (Program-of-Thought) trên claim có bảng, máy GPU thuê, TEMPERATURE 0. DỰ THẢO: tiêu chí dưới đây
-# phải được nhóm duyệt và commit TRƯỚC khi chạy.
+# PoT (Program-of-Thought) trên claim có bảng, máy GPU thuê, TEMPERATURE 0. Tiêu chí CHỐT 18/12/2026, trước
+# mọi lượt chạy IMG/POT của config này (lượt thử 20 claim chỉ để kiểm đường ống, không dùng kết luận).
 # Câu hỏi: model nhìn ảnh bảng như IMG, nhưng phép tra ô và tính toán do Python làm (trên bảng G1 máy
 # đọc được), có kiểm chứng đúng hơn IMG không?
 #   IMG        = pipeline, S-oracle, ảnh bảng (mốc; chạy lại trên cùng máy với PoT).
@@ -9,7 +9,7 @@
 # Claim: chỉ claim có bảng (chỉ bảng 291 + bảng + biểu đồ 194 = 485), thư mục prep riêng data/processed_tables.
 # Danh sách loại: dùng lại x1_cloud_full_t0_exclude.txt (78 claim, đều là claim có bảng) → còn 407 claim.
 #
-# TIÊU CHÍ (dự thảo):
+# TIÊU CHÍ (chốt 18/12/2026):
 #   CHÍNH: dòng "POT_vs_IMG/pred_new", góc nhìn t0, mọi claim có bảng sau khi loại (407 claim). PoT thắng khi
 #     McNemar chính xác p < 0,05 VÀ CI 95% bootstrap theo bài (1.000 lần, seed 2026) không chứa 0. Mức phát
 #     hiện ước tính khoảng 7 điểm; chênh nhỏ hơn: "chưa kết luận được".
@@ -26,6 +26,10 @@
 #   PHỤ (chỉ báo): POT_vs_POT_NOEXEC (đóng góp của việc chạy code), POT_vs_IMG/table_only và /table+chart,
 #     /all_claims, POT/pot_summary.json (tỉ lệ có code, chạy được, kết quả không rỗng, số lần tra ô KHỚP LỎNG
 #     n_loose_lookups: nhãn hàng/cột không trùng hẳn, ô thật được ghi trong pot_trace.jsonl và trong prompt).
+#   ẢNH NỀN ĐEN (không chặn bậc này): ảnh dùng như code gốc (convert("RGB"), nền trong suốt thành đen) ở CẢ IMG
+#     và POT, nên phép so vẫn công bằng. Đếm bằng scripts/count_transparent_images.py sau prep; báo kèm POT so
+#     IMG riêng trên claim có ảnh BẢNG bị đen (POT có thể lợi hơn ở nhóm này vì Python tính trên bảng G1, không
+#     phụ thuộc ảnh). Sửa nền là bước riêng, trước bậc 3.
 #
 # Chạy (máy thuê, từ thư mục gốc repo):
 #   CFG=configs/experiments/pot_cloud_t0.yaml STEP=prep  bash scripts/run_x1_cloud.sh   # CPU, 485 claim
