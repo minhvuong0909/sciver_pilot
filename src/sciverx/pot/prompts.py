@@ -1,4 +1,5 @@
-"""Prompt của PoT. Lượt 1 (pot_code_v2; v1 dùng ở lượt thử 20 claim ngày 18/12): viết code tra ô và tính. Lượt 2: prompt CoT gốc của
+"""Prompt của PoT. Lượt 1 (pot_code_v3; v1, v2 dùng ở hai lượt thử 20 claim ngày 18/12: v2 nhắc
+"result = {}" ở cuối nên model 7B chép nguyên mẫu đó cho mọi claim): viết code tra ô và tính. Lượt 2: prompt CoT gốc của
 IMG, chèn thêm khối bằng chứng tính được ngay sau phần Claim/Context/Caption. Không có gì để
 chèn (bảng không dùng được, code lỗi, kết quả rỗng) thì lượt 2 GIỐNG HỆT IMG.
 """
@@ -7,7 +8,7 @@ from __future__ import annotations
 
 import json
 
-CODE_PROMPT_ID = "pot_code_v2"
+CODE_PROMPT_ID = "pot_code_v3"
 DECIDE_PROMPT_ID = {"exec": "pot_v1", "noexec": "pot_noexec_v1"}
 
 CODE_PROMPT = """Claim: {claim}
@@ -46,7 +47,7 @@ result["drop about 30%"] = abs(result["drop %"] - 30) <= 5
 result = {{"T1 value": cell("T1", "Ours", "BLEU"), "T2 value": cell("T2", "Ours", "BLEU")}}
 result["T2 > T1"] = result["T2 value"] > result["T1 value"]
 
-Write result = {{}} only if the claim says nothing that can be checked against any table value.
+Your program must call cell(...) or find(...) at least once and store at least one looked-up value in result.
 Answer with one ```python code block and nothing else."""
 
 EXEC_BLOCK = ("Computed evidence: a Python program looked up cells in a machine-readable copy of the table(s) "
@@ -83,7 +84,8 @@ def evidence_block(mode: str, *, result: dict | None = None, code: str | None = 
         return EXEC_BLOCK.format(cells=cells_used(lookups),
                                  result=json.dumps(result, ensure_ascii=False, indent=1)) if result else None
     if mode == "noexec":
-        return NOEXEC_BLOCK.format(code=code) if code else None
+        # đối chứng: cùng tập claim với POT (chỉ khi lượt chạy code cho kết quả không rỗng), chỉ bỏ phần kết quả
+        return NOEXEC_BLOCK.format(code=code) if code and result else None
     raise ValueError(f"mode lạ: {mode}")
 
 

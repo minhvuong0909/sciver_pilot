@@ -118,8 +118,10 @@ def run(cfg: dict, args, llm=None, load_image=preprocess_image) -> int:
     t_pass = time.monotonic()
     try:
         done_code = _done(code_path)
+        todo = sum(done_code.get((b.request.claim_id, s["name"])) != b.request.request_hash
+                   for s in samples for b in code_inputs)
         run_samples(llm, code_inputs, samples, pcfg["code_max_tokens"], table_condition="IMG", done=done_code,
-                    on_chunk=ChunkLogger("pot code", len(code_inputs) * len(samples) - len(done_code),
+                    on_chunk=ChunkLogger("pot code", todo,
                                          pdir / "timing.jsonl", then=lambda ch: append_jsonl(code_path, ch),
                                          log_claims=log_claims, max_tokens=pcfg["code_max_tokens"],
                                          expect_verdict=False),
@@ -169,7 +171,7 @@ def run(cfg: dict, args, llm=None, load_image=preprocess_image) -> int:
                 t = trace.get((c.claim_id, s["name"]), {})
                 ok = t.get("exec_ok")
                 block = evidence_block(mode, result=t.get("result") if ok else None, code=t.get("code"),
-                                       lookups=t.get("lookups") if ok else None)
+                                       lookups=t.get("lookups") if ok else None)   # noexec: cùng tập claim với POT
                 if block is None:
                     inputs.append(b)           # giống hệt IMG
                 else:
@@ -188,8 +190,9 @@ def run(cfg: dict, args, llm=None, load_image=preprocess_image) -> int:
                                 for o in load_previous_outputs(out_path).values())
             try:
                 done_dec = _done(out_path)
+                todo = sum(done_dec.get((b.request.claim_id, s["name"])) != b.request.request_hash for b in inputs)
                 run_samples(llm, inputs, [s], vcfg.get("max_tokens", 10240), table_condition=name, done=done_dec,
-                            on_chunk=ChunkLogger(f"pot {name}", len(inputs) - len(done_dec),
+                            on_chunk=ChunkLogger(f"pot {name}", todo,
                                                  run_dir / name / "timing.jsonl",
                                                  then=lambda ch, p=out_path: append_jsonl(p, ch),
                                                  log_claims=log_claims, max_tokens=vcfg.get("max_tokens", 10240)),

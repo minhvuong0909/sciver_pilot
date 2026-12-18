@@ -94,6 +94,8 @@ def test_extract_code_and_insert_block():
     out2 = pp.insert_block(COT_PROMPT["parallel"].substitute(claim="c", context="x", caption1="a", caption2="b"), "B")
     assert out2.index("B\n\nYou will be provided") > 0
     assert pp.evidence_block("exec", result={}) is None and pp.evidence_block("noexec", code=None) is None
+    assert pp.evidence_block("noexec", code="result = {}", result={}) is None              # cùng tập claim với POT
+    assert "result = {}" not in pp.CODE_PROMPT                                             # 7B chép nguyên mẫu này
 
 
 # ------------------------------------------------------------------ stage hai lượt
@@ -153,7 +155,7 @@ def test_pot_stage_two_passes_fallback_and_resume(mini_sciver, tmp_path):
     pot_out = {o.claim_id: o for o in outs}
     assert pot_out["validation-4"].reused_from == "IMG" and pot_out["validation-4"].response == img_out["validation-4"].response
     assert pot_out["validation-0"].reused_from is None
-    assert summary["n_reused_from_img"] == {"POT": 1, "POT_NOEXEC": 0} and summary["reuse_img"] is True
+    assert summary["n_reused_from_img"] == {"POT": 1, "POT_NOEXEC": 1} and summary["reuse_img"] is True
     sent = [r.prompt for r in llm.requests]
     assert sum(r == img["validation-4"].text for r in sent) == 1                  # chỉ lượt IMG gửi request này
     # không lộ nhãn đáp án: prompt và trace không có Entailed/Refuted hay trường giải thích của dataset
@@ -349,7 +351,7 @@ def test_bare_code_find_and_multipart_columns():
     assert {"asked_row": "find", "asked_col": "92.4", "match": "value", "row": "Ours", "col": "CIFAR / Acc",
             "table": "T1", "value": "92.4 [*]"} in r.lookups
     assert "first rows:" in describe(f) and "'BERT': 'CIFAR / Acc'='90.9 ± 0.2'" in describe(f)
-    assert "find(table, value)" in pp.code_prompt("c", ["cap"], describe(f), False) and pp.CODE_PROMPT_ID == "pot_code_v2"
+    assert "find(table, value)" in pp.code_prompt("c", ["cap"], describe(f), False) and pp.CODE_PROMPT_ID == "pot_code_v3"
 
 
 def test_code_pass_log_does_not_flag_missing_verdict():
