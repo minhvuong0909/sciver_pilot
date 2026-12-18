@@ -128,6 +128,20 @@ BM25 trên kho G1, 291 claim, `k_units = 50`: Hit@1 0,83 · Hit@3 0,96 · Recall
 - Còn lại (cần đổi khung bảng, tức đổi prompt, phải chạy GPU mới đo được): tiêu đề cột mất (`C1`, `C2`),
   nhãn hàng mất (`R1`, `R2`), hàng tiêu đề nằm trong thân bảng, model gọi bảng không có (`T2`, `T3`).
 
+## Claim sai bị sửa ở đâu (cho bậc 2, chỉ phân tích)
+
+- 204 claim Refuted trong 407 claim có bảng (lượt `…4f70558a`). So `origin_statement` với claim theo từ
+  (`sciverx.evaluation.perturbation`, `scripts/count_perturbations.py`); dùng đáp án của dataset, không đưa vào model.
+- Loại sửa: đổi số 113 (55%), đổi cả số và chữ 73 (36%), chỉ đổi chữ 14 (7%: đảo hướng so sánh, đổi tên
+  phương pháp), viết lại gần hết 4 (2%). **91% claim sai có ít nhất một con số bị đổi.**
+- Vị trí: chỉ trong mệnh đề diễn giải (sau "suggesting", "indicating", "due to", "hence"…) 13 (6%), nhưng
+  9/13 vẫn là đổi số hoặc đếm nằm trong mệnh đề đó; chỉ khoảng 2 claim đổi thuần ý diễn giải
+  (`validation-981` global → local, `validation-908` null space → range).
+- Độ chính xác theo loại: đổi số IMG 55,8 → POT 65,5; đổi cả số và chữ 69,9 → 71,2; chỉ đổi chữ 50,0 → 50,0.
+- Hệ quả cho bậc 2: luật "ý diễn giải chỉ cần không bị bác bỏ" làm lọt nhiều nhất khoảng 13 claim sai (6%),
+  thực tế khoảng 2–4; phần lớn sức nặng nằm ở kiểm số. Bộ phân loại dựa trên danh sách từ nối và so từ, chỉ
+  ước lượng (đã xem tay các claim nhóm diễn giải).
+
 ## Môi trường đã chạy
 
 Windows 11, không GPU, `.venv` Python 3.12: torch 2.15.0+cpu, sentence-transformers 6.3.0, docling 2.150.0, transformers (tokenizer). Docling trên PDF: ~25–60 giây/bài trên CPU. API `DocumentConverter` + `PdfFormatOption`, `TableItem.caption_text`, `export_to_html`, `prov[0].page_no` đã chạy thật.
