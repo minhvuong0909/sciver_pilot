@@ -111,6 +111,10 @@ def sandbox_stats(run: Path) -> dict | None:
 def render(root: Path, pattern: str | None, width: int, n_claims: int, n_tail: int) -> str:
     L = []
     last_pull = (root / ".last_pull").read_text().strip() if (root / ".last_pull").exists() else None
+    pulling = sorted(root.parent.glob(".pull_*.tgz"))
+    if pulling:
+        mb = pulling[-1].stat().st_size / 1e6
+        L.append(f"{YEL}Đang tải lần kéo: {mb:.1f} MB đã nhận ({pulling[-1].name}){RST}")
     age = None
     if last_pull:
         age = (datetime.now() - datetime.strptime(last_pull, "%Y-%m-%d %H:%M:%S")).total_seconds()
@@ -196,7 +200,11 @@ def main(argv: list[str] | None = None) -> int:
             if a.once:
                 print(frame)
                 return 0
-            sys.stdout.write("\033[2J\033[H" + frame + "\n")
+            if os.name == "nt":
+                os.system("cls")                    # cmd/PowerShell: xóa cả màn hình, không chồng khung
+                sys.stdout.write(frame + "\n")
+            else:
+                sys.stdout.write("\033[H\033[2J\033[3J" + frame + "\n")
             sys.stdout.flush()
             time.sleep(a.every)
     except KeyboardInterrupt:

@@ -13,7 +13,9 @@ IP=${1:?thiếu IP}; PORT=${2:?thiếu CỔNG}; shift 2
 DEST=${DEST:-pod_logs}
 PY=${PY:-python}
 mkdir -p "$DEST"
-bash scripts/pull_pod_logs.sh "$IP" "$PORT" "$DEST" > "$DEST/pull.log" 2>&1 &
+RUN=""; prev=""
+for a in "$@"; do [ "$prev" = "--run" ] && RUN=$a; prev=$a; done
+RUN="$RUN" bash scripts/pull_pod_logs.sh "$IP" "$PORT" "$DEST" > "$DEST/pull.log" 2>&1 &
 PULL=$!
 trap 'kill $PULL 2>/dev/null; echo; echo "Đã dừng kéo log. Log ở $DEST/latest, nhật ký kéo ở $DEST/pull.log"' EXIT
 echo "Đang kéo log lần đầu (PID $PULL)..."; sleep 8

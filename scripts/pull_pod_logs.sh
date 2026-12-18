@@ -7,8 +7,9 @@
 #   REMOTE=/workspace/sciver_pilot_x1 repo trên pod
 #   INTERVAL=60                      giây giữa hai lần kéo
 #   ONCE=1                           chỉ kéo một lần rồi thoát
+#   RUN=pot_cloud_t0                 chỉ kéo lượt chạy có tên chứa chuỗi này (pod_watch.sh tự đặt theo --run)
 #
-# Mỗi lần kéo: nén trên pod (logs/, outputs/runs/, outputs/b0_cloud/, các file đếm trong data/processed_tables)
+# Mỗi lần kéo: nén trên pod (logs/, outputs/runs/ trừ verifier_requests.jsonl, các file đếm trong data/processed_tables)
 # rồi giải nén vào <thư_mục_đích>/latest (ghi đè bản trước), và giữ một bản theo giờ trong <thư_mục_đích>/snapshots
 # mỗi 10 lần kéo. Chỉ ĐỌC trên pod, không xóa hay sửa gì ở đó. Mất kết nối thì thử lại ở lần sau.
 # Dừng: Ctrl+C.
@@ -23,16 +24,19 @@ INTERVAL=${INTERVAL:-60}
 SSH=(ssh -p "$PORT" -i "$KEY" -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15
      -o StrictHostKeyChecking=accept-new "root@$IP")
 mkdir -p "$DEST/latest" "$DEST/snapshots"
+rm -f "$DEST"/.pull_*.tgz                      # bản dở của lần chạy trước
 n=0
 while true; do
   n=$((n + 1))
   ts=$(date '+%Y%m%d_%H%M%S')
   tmp="$DEST/.pull_$ts.tgz"
   # chỉ các đường dẫn đang có; tar đọc từ thư mục repo trên pod
-  if "${SSH[@]}" "cd '$REMOTE' && tar -czf - --ignore-failed-read \$(ls -d logs outputs/runs outputs/b0_cloud \
-        data/processed_tables/validation/pot_coverage.json data/processed_tables/validation/transparent_images.json \
-        2>/dev/null)" > "$tmp" 2>"$DEST/.pull_err.txt" && [ -s "$tmp" ]; then
-    tar -xzf "$tmp" -C "$DEST/latest" && echo "[pull $ts] ok ($(du -h "$tmp" | cut -f1))" \
+  # chỉ lượt chạy khớp RUN (mặc định mọi lượt), bỏ verifier_requests.jsonl (prompt đầy đủ, rất nặng)
+  if "${SSH[@]}" "cd '$REMOTE' && tar -czf - --ignore-failed-read --exclude='*verifier_requests.jsonl' \
+        \$(ls -d logs outputs/runs/*${RUN:-}* data/processed_tables/validation/pot_coverage.json \
+        data/processed_tables/validation/transparent_images.json 2>/dev/null)" > "$tmp" 2>"$DEST/.pull_err.txt" \
+        && [ -s "$tmp" ]; then
+    tar --force-local -xzf "$tmp" -C "$DEST/latest" && echo "[pull $ts] ok ($(du -h "$tmp" | cut -f1))" \
       && date '+%F %T' > "$DEST/latest/.last_pull" && rm -f "$DEST/latest/.pull_error"
     if [ $((n % 10)) -eq 1 ]; then mv "$tmp" "$DEST/snapshots/$ts.tgz"; else rm -f "$tmp"; fi
     last=$(ls -t "$DEST"/latest/logs/*.log 2>/dev/null | head -1)
