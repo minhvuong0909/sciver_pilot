@@ -400,3 +400,66 @@ def test_repair_pass_fixes_failed_code(mini_sciver, tmp_path):
     n = len(llm.requests)
     assert cli.resolve_stage("pot")(cfg, argparse.Namespace(), llm=llm, load_image=lambda p: b"") == 0
     assert len(llm.requests) == n                                             # chạy lại: không gọi model nữa
+
+
+def _pot_review_run(tmp_path, mini_sciver):
+    import csv as _csv
+    run = tmp_path / "run"
+    for d in ("eval", "IMG", "POT"):
+        (run / d).mkdir(parents=True)
+    head = ["claim_id", "group", "claim_type", "label", "excluded", "outcome_vs_img", "img_pred", "pot_pred",
+            "computed", "computed_correct", "model_followed_computed", "n_lookups", "n_loose"]
+    rows = [
+        ["validation-0", "table_only", "direct", "Entailed", "False", "broke", "yes", "no", "refute", "False", "True", "1", "1"],
+        ["validation-2", "table_only", "parallel", "Refuted", "False", "fixed", "yes", "no", "refute", "True", "True", "2", "0"],
+        ["validation-4", "table_only", "analytical", "Entailed", "True", "broke", "yes", "no", "", "", "", "0", "0"],
+        ["validation-1", "chart_only", "direct", "Refuted", "False", "same_right", "no", "no", "", "", "", "0", "0"],
+    ]
+    with open(run / "eval" / "pot_claims.csv", "w", encoding="utf-8-sig", newline="") as f:
+        w = _csv.writer(f); w.writerow(head); w.writerows(rows)
+    for cond, ans in (("IMG", "IMG says 92.4 so Answer: yes"), ("POT", "POT computed <b>90.9</b>. Answer: no")):
+        with open(run / cond / "verifier_outputs.jsonl", "w", encoding="utf-8") as f:
+            for r in rows:
+                f.write(json.dumps({"claim_id": r[0], "response": ans}) + "\n")
+    with open(run / "POT" / "pot_trace.jsonl", "w", encoding="utf-8") as f:
+        f.write(json.dumps({"claim_id": "validation-0", "code": "result = {'a > b': cell('T1','Ours','F1') > 90}",
+                            "result": {"a > b": False}, "repaired": True,
+                            "lookups": [{"table": "T1", "row": "Ours (ours)", "col": "F1", "asked_row": "Ours",
+                                         "asked_col": "F1", "value": "90.9", "match": "loose"}]}) + "\n")
+    return run
+
+
+def test_pot_review_selects_fixed_and_broke_in_review_order(tmp_path, mini_sciver):
+    from sciverx.evaluation import pot_review as pr
+    run = _pot_review_run(tmp_path, mini_sciver)
+    items = pr.build_items(run, mini_sciver)
+    # loại claim trong danh sách loại và claim không đổi; broke trên claim đúng đứng trước
+    assert [it["claim_id"] for it in items] == ["validation-0", "validation-2"]
+    first = items[0]
+    assert first["claim"] and first["evidence"][0]["image_src"].startswith("data:image/png;base64,")
+    assert first["lookups"][0]["match"] == "loose" and first["repaired"]
+    assert items[1]["code"] == "" and items[1]["lookups"] == []
+    assert [it["claim_id"] for it in pr.build_items(run, mini_sciver, include_excluded=True)] == \
+        ["validation-0", "validation-4", "validation-2"]
+    assert [it["claim_id"] for it in pr.build_items(run, mini_sciver, outcomes=("fixed",))] == ["validation-2"]
+
+
+def test_pot_review_page_escapes_and_has_form(tmp_path, mini_sciver):
+    from sciverx.evaluation import pot_review as pr
+    run = _pot_review_run(tmp_path, mini_sciver)
+    out = tmp_path / "page.html"
+    assert pr.main(["--run", str(run), "--data-root", str(mini_sciver), "--out", str(out)]) == 0
+    page = out.read_text(encoding="utf-8")
+    assert page.count('<section class="card') == 2
+    assert "<b>90.9</b>" not in page and "&lt;b&gt;" in page        # câu trả lời model được escape
+    assert "class='loose'" in page and "Ours (ours)" in page
+    for cause in pr.CAUSES:
+        assert cause in page
+    assert "pot_review_result.csv" in page and 'name="g1_ok"' in page
+
+
+def test_pot_review_rejects_wrong_split(tmp_path, mini_sciver):
+    from sciverx.evaluation import pot_review as pr
+    run = _pot_review_run(tmp_path, mini_sciver)
+    with pytest.raises(ValueError, match="split"):
+        pr.build_items(run, mini_sciver, split="test")

@@ -83,6 +83,36 @@ BM25 trên kho G1, 291 claim, `k_units = 50`: Hit@1 0,83 · Hit@3 0,96 · Recall
 - **Chưa xác nhận trên file thật:** chưa đối chiếu `request_hash` của 515 claim giữa
   `G1/verifier_requests.jsonl` và `IMG/verifier_requests.jsonl` của lượt A40 (máy này không có hai file đó).
 
+## PoT bậc 1 trên A40 (lượt chính thức, 18/12/2026)
+
+- Lượt `20261218_pot_cloud_t0_validation_4f70558a`, commit `2000c87`, config `pot_cloud_t0.yaml`
+  (485 claim có bảng, danh sách loại 78 claim sha256 `a43d516b…`, còn 407). A40, vLLM 0.9.0.1, T=0.
+  Kết quả lưu ngoài repo: `pot_results/20261218_pot_A40/` (thiếu `verifier_requests.jsonl`, còn trên volume).
+- Trước lượt chạy: prep 485 claim, bảng G1 khác `processed_full` 0 bảng; `STEP=check` token dài nhất 20.778
+  (< 38.912), parity prompt và ảnh 485/485. IMG mới so với lượt 17/12: chỉ bảng 73,9 (72,5), bảng + biểu đồ
+  58,8 (58,2), trong mức nhiễu.
+- **Tiêu chí chính `POT_vs_IMG/pred_new`, t0, 407 claim:** IMG 68,6, POT 68,1, Δ −0,5, CI 95% [−3,9; +2,9],
+  McNemar p = 0,89 (fixed 26, broke 28). **Không đạt.**
+- **Điều kiện kèm (chốt trước):** claim đúng 75,9 → 69,0 (fixed 5, broke 19, p ≈ 0,007): **trượt**.
+  Claim sai 61,3 → 67,2 (fixed 21, broke 9, p ≈ 0,04). Trên 177 claim được chèn kết quả tính: claim đúng
+  76,5 → 59,3, claim sai 65,6 → 78,1.
+- Đối chứng: POT so POT_NOEXEC Δ −0,2, CI [−3,6; +3,2]: chạy code không thêm giá trị đo được so với chỉ
+  cho model xem code.
+- Phễu: 398/485 claim có khung bảng; chạy được và có kết quả ngay lần đầu 167; tự sửa thử 231, cứu 22;
+  chèn kết quả vào prompt 189/485 (39%); 296 claim dùng lại câu trả lời IMG. Lỗi code còn lại: LookupError
+  104, SyntaxError 34, ValueError 24, TypeError 21, khác 26. Lượt viết code bị cắt ở 1.024 token: 52/398
+  (35 lặp vòng, 11 code dài, 6 chép cả bảng); 48/52 sẽ chạy được nếu bỏ dòng cuối bị cắt (chưa làm).
+- Phép tính: 161 claim có kết luận từ phép tính, đúng nhãn 100 (62%). Trên claim đúng chỉ 33/73 (45%),
+  phép tính nói "refute" 40/73; trên claim sai 67/88 (76%). Khi IMG sai mà phép tính đúng (31), POT sửa
+  được 20; khi IMG đúng mà phép tính sai (43), POT làm hỏng 15.
+- Diễn giải: PoT làm model khắt khe hơn, giống G1. Điểm nghẽn là code của model so sai (tra nhầm ô, so quá
+  chặt hoặc hiểu sai claim), không phải phép tính của Python.
+- **Sai lệch và hạn chế phải ghi trong báo cáo:** prompt viết code chỉnh 4 vòng (v1 → v4) trên 20 claim
+  thử của val (`x1_khoa_t0_parity_ids.txt`); `pot.repair: true` thêm sau khi chốt tiêu chí (đổi cách chạy,
+  không đổi tiêu chí); một lượt T=0; claim `validation-767` của IMG bị cắt vì lặp "000…" (tính sai).
+- Bước tiếp: kiểm tay 54 claim fixed/broke (`scripts/review_pot.py`) để tách nguyên nhân phép tính sai
+  trước khi chọn thiết kế tiếp.
+
 ## Môi trường đã chạy
 
 Windows 11, không GPU, `.venv` Python 3.12: torch 2.15.0+cpu, sentence-transformers 6.3.0, docling 2.150.0, transformers (tokenizer). Docling trên PDF: ~25–60 giây/bài trên CPU. API `DocumentConverter` + `PdfFormatOption`, `TableItem.caption_text`, `export_to_html`, `prov[0].page_no` đã chạy thật.

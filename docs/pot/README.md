@@ -57,3 +57,20 @@ bash scripts/pod_watch.sh <IP> <CỔNG> --run pot_cloud_t0
   bất thường, câu bị cắt, lỗi, GPU/RAM gần đầy), sandbox PoT, claim có vấn đề mới nhất, các dòng cuối của log.
 - Ctrl+C dừng cả hai; log đã kéo về vẫn còn. Xem lại không cần pod: `python scripts/pod_dashboard.py --once`.
 - Bảng chỉ để xem. Điều khiển job vẫn làm trên pod (`tmux attach -t pot`).
+
+## Kiểm tay claim fixed/broke
+
+Sau một lượt PoT đã có `eval/pot_claims.csv`, tạo trang kiểm tay (chỉ cần CPU, cần dataset SciVer validation có ảnh):
+
+```bash
+python scripts/download_sciver_val.py --root data/raw/SciVer --images
+python scripts/review_pot.py --run <thư mục lượt chạy> --data-root data/raw/SciVer --out outputs/pot_review/pot.html
+```
+
+- Mặc định lấy các claim fixed và broke so với IMG, không nằm trong danh sách loại, theo thứ tự: broke trên claim
+  đúng, broke trên claim sai, fixed trên claim sai, fixed trên claim đúng. Thêm `--outcome broke` để chỉ lấy
+  claim bị hỏng, `--include-excluded` để lấy cả claim bị loại.
+- Mỗi claim: claim, ảnh, bảng chuẩn, code cuối cùng, các ô đã tra (model hỏi gì → ô thật, dòng vàng là khớp lỏng),
+  kết quả tính, câu trả lời IMG và POT. Người kiểm chọn nguyên nhân (`B1`–`B5` cho claim bị hỏng, `F1`–`F3` cho
+  claim sửa được, `X` khi nhãn có vấn đề), đánh dấu bảng G1 có đúng với ảnh không, rồi bấm "Tải CSV".
+- Trang có nhãn và phần giải thích của dataset; chỉ dùng cho người kiểm.
