@@ -1,0 +1,51 @@
+# X5I trên claim có bảng, máy GPU thuê, TEMPERATURE 0. Tiêu chí CHỐT trước mọi lượt chạy của config này
+# (điền ngày khi commit; không sửa tiêu chí sau khi đã chạy).
+# Câu hỏi: model vẫn nhìn ẢNH bảng như IMG, chỉ thêm khối ghi chú (ô bảng do M4 chọn + phép tính M5, chỉ số,
+# không so với claim, không kết luận) ngay trước prompt gốc. Khối ghi chú có làm verifier đúng hơn IMG không?
+# Vì sao (từ các lượt đã chạy, xem docs/VERIFICATION_LOG.md):
+#   - X1: bảng chữ G1 thua ảnh IMG ở claim chỉ có bảng (72,5 so với 66,3 trên 291; 72,1 so với 68,5 sau khi
+#     loại 78 bảng hỏng). X5 đứng trên G1 nên phải bù khoản thua này; X5I bỏ được nó: IMG và X5I chỉ khác
+#     đúng khối ghi chú.
+#   - PoT A40: kết quả tính sai làm hỏng claim đúng (Entailed 75,9 → 69,0). Vì vậy chỉ chèn ghi chú khi M4
+#     trả "matched" (chọn được ô, không mơ hồ); claim khác giữ nguyên request IMG và chép câu trả lời IMG.
+#   - Bảng chữ G1 trước đây bỏ dấu in đậm, trong khi ảnh có (in đậm thường đánh dấu kết quả tốt nhất).
+#     verifier.text_bold đánh dấu **ô đậm** trong bảng chữ (G1, X5) để so công bằng hơn với ảnh.
+#   IMG  = pipeline, S-oracle, ảnh bảng (mốc; chạy lại cùng phiên máy).
+#   G1   = bảng chữ G1, CÓ dấu in đậm (khác G1 của X1: không so trực tiếp số G1 giữa hai config).
+#   X5   = G1 (có in đậm) + khối ghi chú (như x5_cloud_t0, thêm only_matched).
+#   X5I  = ảnh bảng như IMG + cùng khối ghi chú với X5 (M4 chạy một lần, X5 và X5I dùng chung
+#          <run>/X5/x5_assist.jsonl). Prompt SciVer ảnh (sciver_p*) giữ nguyên một chữ.
+# Claim: 485 claim có bảng (thư mục prep data/processed_tables, như pot_cloud_t0); danh sách loại
+#   x1_cloud_full_t0_exclude.txt (78 claim) → 407 claim.
+#
+# Chạy (sau STEP=prep của pot_cloud_t0, dùng chung thư mục prep):
+#   CFG=configs/experiments/x5i_cloud_t0.yaml STEP=check  bash scripts/run_x1_cloud.sh
+#   CFG=configs/experiments/x5i_cloud_t0.yaml STEP=g1     bash scripts/run_x1_cloud.sh   # IMG, G1, X5, X5I
+#   CFG=configs/experiments/x5i_cloud_t0.yaml STEP=report bash scripts/run_x1_cloud.sh
+#
+# TIÊU CHÍ:
+#   CHÍNH: dòng "X5I_vs_IMG/pred_new", góc nhìn t0, 407 claim. X5I thắng khi McNemar chính xác p < 0,05 VÀ
+#     CI 95% bootstrap theo bài (1.000 lần, seed 2026) không chứa 0. Chênh nhỏ hơn: "chưa kết luận được".
+#   ĐIỀU KIỆN KÈM: "X5I_vs_IMG/pred_new/label=Entailed" và ".../label=Refuted": X5I không được tụt CÓ Ý
+#     NGHĨA ở nhóm nào, tức CI 95% của hiệu (X5I − IMG) không nằm hẳn dưới 0.
+#   PHỤ (chỉ báo, không dùng để tuyên bố thắng): "G1_vs_IMG" (bảng chữ có in đậm so với ảnh),
+#     "X5_vs_G1" (đóng góp của ghi chú trên bảng chữ), "X5I_vs_X5" (ảnh hay chữ khi cùng ghi chú);
+#     số claim có ghi chú (meta notes_used), phân bố align_status, số câu trả lời chép từ IMG.
+#   Không chỉnh prompt, luật M5 hay only_matched theo kết quả của lượt này.
+base: x1_cloud_full_t0.yaml
+experiment: x5i_cloud_t0
+paths: {work: data/processed_tables}
+selection: {allow_mixed: true, include_no_table: false}   # 485 claim có bảng
+verifier:
+  table_conditions: [IMG, G1, X5, X5I]      # IMG phải chạy trước X5I (chép câu trả lời), G1 trước X5
+  text_bold: true
+  reuse_identical: {X5I: IMG, X5: G1}        # request giống hệt nền → chép câu trả lời nền
+  log_claims: all
+eval:
+  reference: IMG
+x5:
+  calculator: true
+  only_matched: true        # chỉ chèn ghi chú khi M4 trả "matched"
+  max_retries: 2
+  max_align_tokens: 12000
+  chunk_size: 64

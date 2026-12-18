@@ -40,6 +40,22 @@ def _tables_by_paper(cfg: dict, cond: str) -> dict[str, dict[str, TableRecord]]:
     return out
 
 
+def note_for(rec: dict, x5: dict | None) -> str:
+    """Khối ghi chú được dùng cho một claim. x5.only_matched (chốt trước khi chạy): chỉ dùng khi M4
+    trả trạng thái "matched" (chọn được ô, không mơ hồ); trường hợp khác không chèn gì, nên request
+    giống hệt điều kiện nền (G1 với X5, IMG với X5I)."""
+    if not rec.get("notes"):
+        return ""
+    if (x5 or {}).get("only_matched", False) and rec.get("align_status") != "matched":
+        return ""
+    return rec["notes"]
+
+
+def assist_cache_path(run_dir: Path, cond: str) -> Path:
+    """X5 và X5I dùng chung một file kết quả M4/M5 (M4 chạy một lần cho cả hai)."""
+    return run_dir / ("X5" if cond in ("X5", "X5I") else cond) / "x5_assist.jsonl"
+
+
 def build_all_inputs(cfg: dict, claims: list[ClaimInput], cond: str, llm, count: Callable[[str], int],
                      embedder=None, assist_cache: Path | None = None) -> tuple[list[BuiltInput], list]:
     """Trả (inputs, packages). S-oracle đọc vị trí bằng chứng (không label) từ gold.jsonl."""
@@ -49,12 +65,13 @@ def build_all_inputs(cfg: dict, claims: list[ClaimInput], cond: str, llm, count:
     inputs, packages = [], []
     if setting == "S-oracle":
         locs = {cid: OracleEvidenceLocator.from_gold(g) for cid, g in load_gold(work_dir(cfg) / "gold.jsonl").items()}
-        # X5 = bảng chữ G1 + khối ghi chú M4/M5 (sciverx.oracle_assist); IMG = ảnh bảng
-        table_cond = "G1" if cond == "X5" else cond
-        tables = _tables_by_paper(cfg, table_cond) if cond != "IMG" else {}
-        x5 = (cfg.get("x5") or {}) if cond == "X5" else None
+        # X5 = bảng chữ G1 + khối ghi chú M4/M5 (sciverx.oracle_assist); X5I = ảnh bảng (như IMG) + cùng
+        # khối ghi chú; IMG = ảnh bảng. M4 luôn chọn ô trên bảng chữ G1 (X5 và X5I dùng chung kết quả).
+        table_cond = {"X5": "G1", "X5I": "IMG"}.get(cond, cond)
+        tables = _tables_by_paper(cfg, "G1" if cond in ("X5", "X5I") else cond) if cond != "IMG" else {}
+        x5 = (cfg.get("x5") or {}) if cond in ("X5", "X5I") else None
         if x5 is not None and vcfg.get("unified", False):
-            raise ValueError("X5 giữ prompt sciver_p*: không dùng cùng verifier.unified")
+            raise ValueError("X5/X5I giữ prompt sciver_p*: không dùng cùng verifier.unified")
         notes_of: dict[str, dict] = {}
         if x5 is not None:
             # Kết quả M4/M5 được lưu lại: chạy lại sau khi engine sập dùng đúng khối ghi chú cũ,
@@ -76,13 +93,16 @@ def build_all_inputs(cfg: dict, claims: list[ClaimInput], cond: str, llm, count:
                     append_jsonl(assist_cache, recs)
                 notes_of.update({r["claim_id"]: r for r in recs})
                 print(f"[x5] M4/M5 {min(i + step, len(todo))}/{len(todo)} claim", flush=True)
+        text_bold = bool(vcfg.get("text_bold", False))
         for c in claims:
             paper = load_paper(root, f"papers/{c.paper_id}.json")
             rec = notes_of.get(c.claim_id)
+            notes = note_for(rec, x5) if rec is not None else ""
             b = build_oracle(c, locs[c.claim_id], paper, table_cond, tables.get(c.paper_id, {}), root,
-                             unified=vcfg.get("unified", False), notes=rec["notes"] if rec else "")
+                             unified=vcfg.get("unified", False), notes=notes, text_bold=text_bold)
             if rec is not None:
-                b.meta.append({k: v for k, v in rec.items() if k not in ("claim_id", "condition", "notes")})
+                b.meta.append({**{k: v for k, v in rec.items() if k not in ("claim_id", "condition", "notes")},
+                               "notes_used": bool(notes)})
             inputs.append(b)
         return inputs, packages
     method = vcfg.get("method", "hybrid")
@@ -150,11 +170,20 @@ def run_verify(cfg: dict, args, llm=None, count: Callable[[str], int] | None = N
         conds = [c for c in conds if c in cfg["only_conditions"]]
     for cond in conds:
         inputs, packages = build_all_inputs(cfg, claims, cond, llm, count, embedder,
-                                            assist_cache=run_dir / cond / "x5_assist.jsonl")
+                                            assist_cache=assist_cache_path(run_dir, cond))
         write_jsonl(run_dir / cond / "verifier_requests.jsonl", [b.request for b in inputs])
         if packages:
             write_jsonl(run_dir / cond / "packages.jsonl", packages)
         out_path = run_dir / cond / "verifier_outputs.jsonl"
+        base = (vcfg.get("reuse_identical") or {}).get(cond)
+        if base:
+            # Request giống hệt điều kiện nền (vd X5I không có ghi chú = IMG): chép câu trả lời của nền
+            # thay vì sinh lại; ở T=0 sinh lại chỉ thêm nhiễu (khoảng 16% claim tự đổi kết luận).
+            copies = reuse_identical_outputs(inputs, load_previous_outputs(run_dir / base / "verifier_outputs.jsonl"),
+                                             samples, cond, base, load_previous_outputs(out_path))
+            if copies:
+                append_jsonl(out_path, copies)
+                print(f"[verify] {cond}: chép {len(copies)} câu trả lời của {base} (request giống hệt)", flush=True)
         prev = load_previous_outputs(out_path)
         crash = CrashState.load(run_dir / cond / "crash_state.json")
         give_up = crash.give_up(vcfg.get("max_alone_crashes", 2))
@@ -193,6 +222,25 @@ def run_verify(cfg: dict, args, llm=None, count: Callable[[str], int] | None = N
 
 
 EXIT_ENGINE_CRASH = 3
+
+
+def reuse_identical_outputs(inputs: list[BuiltInput], base_outs: dict, samples: list[dict], name: str,
+                            base: str, prev: dict) -> list[VerifierOutput]:
+    """Câu trả lời của điều kiện `base` cho các request GIỐNG HỆT (cùng request_hash = prompt_id + nội
+    dung + ảnh), cùng lượt sinh (tên, temperature, seed), trạng thái ok, và chưa có ở `name`.
+    Như pot.stage.reuse_img_outputs; bản chép ghi reused_from=base."""
+    out = []
+    for s in samples:
+        for b in inputs:
+            key = (b.request.claim_id, s["name"])
+            o, have = base_outs.get(key), prev.get(key)
+            if have is not None and have.request_hash == b.request.request_hash:
+                continue
+            if (o is None or o.status != "ok" or o.request_hash != b.request.request_hash
+                    or o.temperature != s["temperature"] or o.seed != s["seed"]):
+                continue
+            out.append(o.model_copy(update={"table_condition": name, "reused_from": base}))
+    return out
 
 
 def filter_claims(claims: list[ClaimInput], cfg: dict) -> list[ClaimInput]:

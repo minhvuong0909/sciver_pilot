@@ -134,3 +134,12 @@ Kế hoạch ban đầu: IMG của pipeline ở T=0 phải trùng kết luận v
 - Kết quả theo README của Khoa: IMG lệch Table 4 ở 5 claim, gồm cả 3 claim của lần chạy lại, nên cặp lệch là 2 và 0, McNemar p = 0,5 → đạt. Chưa đối chiếu được từng claim của IMG vì thư mục run `20261209_x1_khoa_t0_parity_validation_2ee0064b` chưa được gửi; cần kiểm lại khi nhận.
 - Hạn chế: n = 20 (khoảng tin cậy 95% của 17/20 là khoảng 62–97%), 15/20 claim là claim ảnh lớn nhất. Phép kiểm ở mức model chỉ bắt được lỗi thô; bằng chứng chính là đầu vào trùng code gốc.
 - Hệ quả cho X1: ở T=0 vẫn có nhiễu giữa các lần chạy (ước lượng thô khoảng 15% claim đổi kết luận). McNemar G1 so với Original vẫn hợp lệ vì nhiễu đổi theo cả hai chiều, nhưng kém nhạy hơn; "chưa kết luận được" có khả năng cao hơn.
+## X5I và bảng chữ có in đậm (`x5i_cloud_t0.yaml`)
+
+| Điểm | Trước | Bây giờ | Vì sao |
+|---|---|---|---|
+| Điều kiện `X5I` | Khối ghi chú M4/M5 chỉ đi với bảng chữ (X5) | `X5I` = request IMG (ảnh bảng, prompt `sciver_p*` ảnh, không đổi một chữ) + cùng khối ghi chú, đặt ở đầu nội dung như X5 | X1: G1 thua IMG ở claim chỉ có bảng; X5I và IMG chỉ khác đúng khối ghi chú |
+| M4 cho X5I | — | M4 chọn ô trên bảng chữ G1 như X5; X5 và X5I dùng chung `<run>/X5/x5_assist.jsonl` | M4 chạy một lần; hai điều kiện có cùng ghi chú nên so X5I với X5 chỉ khác ảnh hay chữ |
+| `x5.only_matched` | Ghi chú cả khi M4 trả partial / ambiguous | `true`: chỉ chèn khi M4 trả "matched"; mặc định `false` (X5 cũ không đổi) | PoT A40: kết quả tính sai làm hỏng claim đúng |
+| `verifier.reuse_identical` | Chỉ PoT chép câu trả lời IMG | Điều kiện bất kỳ chép câu trả lời của điều kiện nền khi request giống hệt (`reused_from` = tên nền); cấu hình `{X5I: IMG, X5: G1}` | Ở T=0 sinh lại chỉ thêm nhiễu (khoảng 16% claim tự đổi kết luận) |
+| `verifier.text_bold` | Bảng chữ bỏ dấu in đậm (`include_bold=False`, để G và E công bằng) | `true`: ô đậm của bảng chữ (G1, X5) ghi `**giá trị**`; mặc định `false` | Ảnh bảng cho model thấy chữ đậm (thường là kết quả tốt nhất); so bảng chữ với ảnh thì bỏ dấu này là thiệt cho bảng chữ. Docling không có thông tin đậm (E*) nên không áp dụng cho so G với E |

@@ -15,7 +15,7 @@ from sciverx import SCHEMA_VERSION
 
 Split = Literal["validation", "test"]
 TableCondition = Literal["G0", "G1", "E0", "E1"]
-VerifierTableCondition = Literal["IMG", "G0", "G1", "E0", "E1", "POT", "POT_NOEXEC", "X5"]  # POT*: sciverx.pot; X5: G1 + ghi chú M4/M5
+VerifierTableCondition = Literal["IMG", "G0", "G1", "E0", "E1", "POT", "POT_NOEXEC", "X5", "X5I"]  # POT*: sciverx.pot; X5: G1 + ghi chú M4/M5; X5I: ảnh bảng + ghi chú
 
 
 class Record(BaseModel):
