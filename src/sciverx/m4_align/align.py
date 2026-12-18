@@ -161,32 +161,56 @@ def fit_candidates(cands: list[Candidate], max_tokens: int, count: Callable[[str
     return kept, dropped
 
 
+def _apply_response(res: AlignResult, text: str, by_id: dict[str, Candidate], paper_id: str) -> bool:
+    """Đọc một câu trả lời vào res; False nếu JSON hoặc ID không hợp lệ (lỗi ghi vào res.errors)."""
+    try:
+        parsed = AlignResponse.model_validate(extract_json(text))
+        ev, alt = validate_response(parsed, by_id, paper_id)
+    except (ValueError, ValidationError) as exc:
+        res.errors.append(f"attempt {res.attempts}: {str(exc).splitlines()[0][:200]}")
+        return False
+    res.status, res.evidence, res.candidates = parsed.status, ev, alt
+    res.missing += parsed.missing
+    if alt and res.status == "matched":  # nhiều phương án ngang nhau
+        res.status = "ambiguous"
+    if res.status == "ambiguous" and ev:
+        res.candidates = ev + alt
+        res.evidence = []
+    return True
+
+
+def align_claims(items: list[tuple[ClaimInput, list[Candidate]]], llm: LLMClient, max_retries: int = 2,
+                 max_tokens: int = 12000, count: Callable[[str], int] = lambda t: len(t.split()),
+                 gen_tokens: int = 1024) -> list[AlignResult]:
+    """Như align_claim cho nhiều claim: mỗi lượt gửi mọi claim còn thiếu trong MỘT lời gọi llm.generate
+    (engine tự gom lô), lượt sau chỉ gửi lại claim có câu trả lời không hợp lệ. Kết quả theo thứ tự items."""
+    results, pending = [], []
+    for claim, cands in items:
+        res = AlignResult(claim_id=claim.claim_id, status="not_found")
+        kept, res.truncated = fit_candidates(cands, max_tokens, count)
+        results.append(res)
+        if not kept:
+            res.missing.append("không có ứng viên nào trong ngân sách")
+            continue
+        prompt = ALIGN_V1.substitute(claim=claim.text, evidence="\n\n".join(c.render() for c in kept))
+        pending.append((res, prompt, {c.evidence_id: c for c in kept}, claim.paper_id))
+    for attempt in range(max_retries + 1):
+        if not pending:
+            break
+        outs = llm.generate([LLMRequest(prompt=p, temperature=0.0, seed=0, max_tokens=gen_tokens)
+                             for _, p, _, _ in pending])
+        failed = []
+        for (res, prompt, by_id, paper_id), out in zip(pending, outs):
+            res.attempts = attempt + 1
+            if not _apply_response(res, out.text, by_id, paper_id):
+                failed.append((res, prompt, by_id, paper_id))
+        pending = failed
+    for res, *_ in pending:
+        res.status = "parse_error"
+    return results
+
+
 def align_claim(claim: ClaimInput, cands: list[Candidate], llm: LLMClient, max_retries: int = 2,
                 max_tokens: int = 12000, count: Callable[[str], int] = lambda t: len(t.split()),
                 gen_tokens: int = 1024) -> AlignResult:
-    res = AlignResult(claim_id=claim.claim_id, status="not_found")
-    kept, res.truncated = fit_candidates(cands, max_tokens, count)
-    if not kept:
-        res.missing.append("không có ứng viên nào trong ngân sách")
-        return res
-    by_id = {c.evidence_id: c for c in kept}
-    prompt = ALIGN_V1.substitute(claim=claim.text, evidence="\n\n".join(c.render() for c in kept))
-    for attempt in range(max_retries + 1):
-        res.attempts = attempt + 1
-        out = llm.generate([LLMRequest(prompt=prompt, temperature=0.0, seed=0, max_tokens=gen_tokens)])[0]
-        try:
-            parsed = AlignResponse.model_validate(extract_json(out.text))
-            ev, alt = validate_response(parsed, by_id, claim.paper_id)
-        except (ValueError, ValidationError) as exc:
-            res.errors.append(f"attempt {attempt + 1}: {str(exc).splitlines()[0][:200]}")
-            continue
-        res.status, res.evidence, res.candidates = parsed.status, ev, alt
-        res.missing += parsed.missing
-        if alt and res.status == "matched":  # nhiều phương án ngang nhau
-            res.status = "ambiguous"
-        if res.status == "ambiguous" and ev:
-            res.candidates = ev + alt
-            res.evidence = []
-        return res
-    res.status = "parse_error"
-    return res
+    return align_claims([(claim, cands)], llm, max_retries, max_tokens, count, gen_tokens)[0]

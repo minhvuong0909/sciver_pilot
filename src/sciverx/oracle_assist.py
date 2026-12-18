@@ -1,0 +1,207 @@
+"""X5 — M4 + M5 (+ máy tính) trên nền S-oracle, giữ nguyên 4 prompt SciVer.
+
+X5 là một điều kiện riêng của verifier, chạy cạnh IMG và G1 trong cùng lượt: bảng dạng chữ G1 cộng
+khối ghi chú ngay dưới bảng. So X5 với G1 tách đúng phần đóng góp của khối ghi chú.
+
+Khác S-align4/S-align45 (đứng trên bằng chứng do M3 tìm, prompt unified_v1*):
+- Ứng viên cho M4 là đúng các bảng bằng chứng mà code gốc SciVer đưa vào
+  (OracleEvidenceLocator.visual_items), dạng chữ của điều kiện đang chạy (G1...).
+- M5 dựng NumericCheck từ các ô M4 chọn; nếu bật máy tính thì Python tính kết quả.
+- Kết quả chỉ được ghi vào PHẦN BẰNG CHỨNG, ngay dưới khối bảng, trước prompt gốc.
+  Câu lệnh của prompt (sciver_p*_text) không đổi một chữ.
+
+Khối ghi chú chỉ chứa giá trị lấy từ bảng và phép tính trên các giá trị đó:
+không chép số của claim, không so với claim, không có kết luận. Ngoài calculator.compute
+(hiệu điểm %, thay đổi tương đối, tỷ số, trung bình, tổng), X5 thêm hai phép chỉ dựa vào bảng:
+hiệu giữa hai ô khi claim so sánh, và giá trị lớn nhất/nhỏ nhất của cột khi claim nói
+"cao nhất/tốt nhất/mọi" (chỉ khi tập so sánh đầy đủ). Không nói bên nào "tốt hơn".
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Callable
+
+from sciverx.llm import LLMClient
+from sciverx.m4_align.align import AlignResult, Candidate, align_claims
+from sciverx.m5_numeric.calculator import with_computed
+from sciverx.m5_numeric.parse import cell_number
+from sciverx.m5_numeric.relations import TableContext, build_checks
+from sciverx.schemas import (AlignedEvidence, CellRef, ClaimInput, NumericCheck, Operand, OracleEvidenceLocator,
+                             TableRecord)
+
+CELLS_LABEL = "Relevant table cells:"
+COMPUTED_LABEL = "Computed from the table values above:"
+
+
+@dataclass
+class AssistResult:
+    claim_id: str
+    notes: str = ""                      # khối chèn vào phần bằng chứng ("" = không chèn gì)
+    align_status: str = "skipped"
+    n_cells: int = 0
+    n_checks: int = 0
+    n_computed: int = 0
+    errors: list[str] = field(default_factory=list)
+
+    def meta(self) -> dict:
+        return {"assist": "x5", "align_status": self.align_status, "n_cells": self.n_cells,
+                "n_checks": self.n_checks, "n_computed": self.n_computed, "errors": self.errors[:3]}
+
+
+def oracle_candidates(loc: OracleEvidenceLocator, tables: dict[str, TableRecord]) -> list[Candidate]:
+    """Các bảng bằng chứng của code gốc (theo thứ tự item), chỉ bảng có ô."""
+    out = []
+    for k, v in enumerate(loc.visual_items, 1):
+        rec = tables.get(v["item_id"]) if v["item_type"] == "table" else None
+        if rec is not None and rec.cells:
+            out.append(Candidate(f"table:{v['item_id']}", k, table=rec))
+    return out
+
+
+def _cell_lines(evidence: list[AlignedEvidence]) -> list[str]:
+    lines, seen = [], set()
+    for e in evidence:
+        pid = e.evidence_id.split(":", 1)[1]
+        for c in e.cells:
+            key = (c.table_record_id, c.cell_id)
+            if key in seen:
+                continue
+            seen.add(key)
+            lines.append(f"- Table {pid}: {c.row_header} / {c.col_header} = {c.text_norm or c.text_raw}")
+    return lines
+
+
+def _decimals(text: str) -> int:
+    m = re.search(r"\.(\d+)", text)
+    return len(m.group(1)) if m else 0
+
+
+def _fmt(value: Decimal, places: int) -> str:
+    """Làm tròn tới `places` chữ số thập phân, bỏ số 0 thừa (1.6502 → "1.65", 1.50 → "1.5")."""
+    q = value.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)
+    out = format(q, "f")
+    return out.rstrip("0").rstrip(".") if "." in out else out
+
+
+def _places(ops: list[Operand]) -> int:
+    """Độ chính xác hiển thị: số chữ số thập phân lớn nhất của toán hạng + 2."""
+    return max((_decimals(o.value_text) for o in ops), default=0) + 2
+
+
+def _label(op: Operand) -> str:
+    ref = op.ref
+    return f"{ref.row_header} / {ref.col_header}" if isinstance(ref, CellRef) else op.value_text
+
+
+_PAIR_RELATIONS = ("percentage_point_diff", "relative_change", "comparison", "ratio_multiple")
+
+
+def _calc_line(c: NumericCheck) -> str | None:
+    """Phép không phụ thuộc thứ tự ô (trung bình, tổng) của máy tính M5, làm tròn cho dễ đọc."""
+    if not c.computed or c.relation in _PAIR_RELATIONS:
+        return None
+    val = _fmt(Decimal(c.computed["value"]), _places(c.evidence_operands))
+    return f"- {c.computed['formula']} = {val}"
+
+
+def _pair_lines(c: NumericCheck) -> list[str]:
+    """Hiệu, thay đổi tương đối, tỉ số giữa ĐÚNG hai ô số, không theo thứ tự ô.
+
+    Máy tính M5 lấy mốc theo thứ tự ô M4 trả về ((v1 - v0) / v0), nên có thể sai mốc hoặc sai dấu.
+    Ở đây luôn lấy lớn trừ nhỏ, và ghi thay đổi tương đối theo CẢ HAI mốc; model tự chọn mốc đúng
+    với claim. Hơn hai ô thì không tính gì (chỉ liệt kê ô), để không chọn bừa một cặp."""
+    if c.relation not in _PAIR_RELATIONS:
+        return []
+    ops = [o for o in c.evidence_operands if o.value is not None]
+    if len(ops) != 2:
+        return []
+    hi, lo = sorted(ops, key=lambda o: Decimal(o.value), reverse=True)
+    vh, vl, places = Decimal(hi.value), Decimal(lo.value), _places(ops)
+    a, b = f"{_label(hi)} ({hi.value_text})", f"{_label(lo)} ({lo.value_text})"
+    lines = [f"- {a} - {b} = {_fmt(vh - vl, places)}"]
+    if c.relation in ("relative_change", "percentage_point_diff") and vl != 0 and vh != 0:
+        lines.append(f"- ({hi.value_text} - {lo.value_text}) / {lo.value_text} * 100 = {_fmt((vh - vl) / vl * 100, 2)}")
+        lines.append(f"- ({hi.value_text} - {lo.value_text}) / {hi.value_text} * 100 = {_fmt((vh - vl) / vh * 100, 2)}")
+    if c.relation == "ratio_multiple" and vl != 0:
+        lines.append(f"- {hi.value_text} / {lo.value_text} = {_fmt(vh / vl, 2)}")
+    return lines
+
+
+def _extremum_line(c: NumericCheck) -> str | None:
+    """extremum / universal với tập so sánh đầy đủ: giá trị lớn nhất và nhỏ nhất của cột."""
+    if c.relation not in ("extremum", "universal") or c.comparison_set_status != "complete":
+        return None
+    vals = [(cell_number(r.text_norm or r.text_raw), r) for r in c.comparison_set]
+    vals = [(v, r) for v, r in vals if v is not None]
+    if len(vals) < 2:
+        return None
+    (vmax, rmax), (vmin, rmin) = max(vals, key=lambda x: x[0]), min(vals, key=lambda x: x[0])
+    col = rmax.col_header
+    return (f"- Column \"{col}\" ({len(vals)} rows): highest = {rmax.row_header} ({rmax.text_norm or rmax.text_raw}); "
+            f"lowest = {rmin.row_header} ({rmin.text_norm or rmin.text_raw})")
+
+
+def _computed_lines(checks: list[NumericCheck]) -> list[str]:
+    lines, seen = [], set()
+    for c in checks:
+        for line in [_calc_line(c), *_pair_lines(c), _extremum_line(c)]:
+            if line and line not in seen:
+                seen.add(line)
+                lines.append(line)
+    return lines
+
+
+def render_notes(evidence: list[AlignedEvidence], checks: list[NumericCheck]) -> str:
+    cells = _cell_lines(evidence)
+    if not cells:
+        return ""
+    parts = [CELLS_LABEL, *cells]
+    computed = _computed_lines(checks)
+    if computed:
+        parts += [COMPUTED_LABEL, *computed]
+    return "\n".join(parts)
+
+
+def _finish(res: AssistResult, al: AlignResult, cands: list[Candidate], claim_text: str, cfg: dict) -> AssistResult:
+    res.align_status, res.errors = al.status, list(al.errors)
+    evidence = al.evidence or al.candidates          # ambiguous: đưa mọi phương án
+    if not evidence:
+        return res
+    contexts = {c.evidence_id: TableContext(c.table, None) for c in cands}
+    checks = build_checks(claim_text, evidence, contexts).checks
+    calc = cfg.get("calculator", True)
+    if calc:
+        checks = with_computed(checks)
+    res.n_cells = sum(len(e.cells) for e in evidence)
+    res.n_checks = len(checks)
+    res.notes = render_notes(evidence, checks if calc else [])
+    res.n_computed = len(_computed_lines(checks)) if calc else 0
+    return res
+
+
+def oracle_assist_many(items: list[tuple[ClaimInput, OracleEvidenceLocator, dict[str, TableRecord]]],
+                       llm: LLMClient, cfg: dict | None = None,
+                       count: Callable[[str], int] = lambda t: len(t.split())) -> list[AssistResult]:
+    """X5 cho nhiều claim; M4 gửi mọi claim trong một lời gọi (engine gom lô). cfg = khối `x5` của config:
+    {calculator: bool, max_retries: int, max_align_tokens: int}."""
+    cfg = cfg or {}
+    out: list[AssistResult] = [AssistResult(c.claim_id) for c, _, _ in items]
+    cands = [oracle_candidates(loc, tables) for _, loc, tables in items]
+    todo = [k for k, cs in enumerate(cands) if cs]
+    for k, cs in enumerate(cands):
+        if not cs:
+            out[k].align_status = "no_text_table"
+    als = align_claims([(items[k][0], cands[k]) for k in todo], llm, cfg.get("max_retries", 2),
+                       cfg.get("max_align_tokens", 12000), count)
+    for k, al in zip(todo, als):
+        _finish(out[k], al, cands[k], items[k][0].text, cfg)
+    return out
+
+
+def oracle_assist(claim: ClaimInput, loc: OracleEvidenceLocator, tables: dict[str, TableRecord],
+                  llm: LLMClient, cfg: dict | None = None,
+                  count: Callable[[str], int] = lambda t: len(t.split())) -> AssistResult:
+    return oracle_assist_many([(claim, loc, tables)], llm, cfg, count)[0]
