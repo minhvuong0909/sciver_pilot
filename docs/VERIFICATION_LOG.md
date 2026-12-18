@@ -97,7 +97,7 @@ BM25 trên kho G1, 291 claim, `k_units = 50`: Hit@1 0,83 · Hit@3 0,96 · Recall
   Claim sai 61,3 → 67,2 (fixed 21, broke 9, p ≈ 0,04). Trên 177 claim được chèn kết quả tính: claim đúng
   76,5 → 59,3, claim sai 65,6 → 78,1.
 - Đối chứng: POT so POT_NOEXEC Δ −0,2, CI [−3,6; +3,2]: chạy code không thêm giá trị đo được so với chỉ
-  cho model xem code.
+  cho model xem code. **(Diễn giải này sai, xem mục "Sửa diễn giải về POT_NOEXEC và lượt tự sửa".)**
 - Phễu: 398/485 claim có khung bảng; chạy được và có kết quả ngay lần đầu 167; tự sửa thử 231, cứu 22;
   chèn kết quả vào prompt 189/485 (39%); 296 claim dùng lại câu trả lời IMG. Lỗi code còn lại: LookupError
   104, SyntaxError 34, ValueError 24, TypeError 21, khác 26. Lượt viết code bị cắt ở 1.024 token: 52/398
