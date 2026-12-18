@@ -39,11 +39,11 @@ class ChunkLogger:
     """Gọi sau mỗi lô với danh sách đầu ra của lô (VerifierOutput). `total` = số request dự kiến."""
 
     def __init__(self, label: str, total: int, timing_path: Path | None = None, then=None,
-                 log_claims: str = "problems", max_tokens: int | None = None):
+                 log_claims: str = "problems", max_tokens: int | None = None, expect_verdict: bool = True):
         if log_claims not in LOG_CLAIMS:
             raise ValueError(f"log_claims phải là một trong {LOG_CLAIMS}, nhận {log_claims!r}")
         self.label, self.total, self.timing_path, self.then = label, total, timing_path, then
-        self.log_claims, self.max_tokens = log_claims, max_tokens
+        self.log_claims, self.max_tokens, self.expect_verdict = log_claims, max_tokens, expect_verdict
         self.t0 = self.last = time.monotonic()
         self.done = 0
         self.k = 0
@@ -79,7 +79,7 @@ class ChunkLogger:
         self._claims(outs, rec["time"])
 
     def _claims(self, outs: list, when: str) -> None:
-        recs = [claim_record(o, self.max_tokens) for o in outs]
+        recs = [claim_record(o, self.max_tokens, self.expect_verdict) for o in outs]
         if self.timing_path is not None:
             with open(self.timing_path.with_name("claims_log.jsonl"), "a", encoding="utf-8") as f:
                 for r in recs:
@@ -91,14 +91,15 @@ class ChunkLogger:
                 print(f"  {format_claim(r)}", flush=True)
 
 
-def claim_record(o, max_tokens: int | None = None) -> dict:
-    """Thông tin một claim trong lô, không có nhãn. `problems`: các vấn đề thấy được ngay."""
+def claim_record(o, max_tokens: int | None = None, expect_verdict: bool = True) -> dict:
+    """Thông tin một claim trong lô, không có nhãn. `problems`: các vấn đề thấy được ngay.
+    expect_verdict=False (lượt viết code của PoT): không có "Answer:" là bình thường, không gắn cờ."""
     problems = []
     if o.status == "error":
         problems.append("error")
     elif o.status == "empty":
         problems.append("empty")
-    elif o.status == "parse_error":
+    elif o.status == "parse_error" and expect_verdict:
         problems.append("no_verdict")
     if o.finish_reason == "length":
         problems.append("truncated")

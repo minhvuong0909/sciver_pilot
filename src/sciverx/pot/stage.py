@@ -121,7 +121,8 @@ def run(cfg: dict, args, llm=None, load_image=preprocess_image) -> int:
         run_samples(llm, code_inputs, samples, pcfg["code_max_tokens"], table_condition="IMG", done=done_code,
                     on_chunk=ChunkLogger("pot code", len(code_inputs) * len(samples) - len(done_code),
                                          pdir / "timing.jsonl", then=lambda ch: append_jsonl(code_path, ch),
-                                         log_claims=log_claims, max_tokens=pcfg["code_max_tokens"]),
+                                         log_claims=log_claims, max_tokens=pcfg["code_max_tokens"],
+                                         expect_verdict=False),
                     **common)
     except EngineFatal as exc:
         print(f"[pot] ENGINE SẬP ở lượt viết code: {exc}; chạy lại đúng lệnh để tiếp tục")
@@ -259,7 +260,8 @@ def reuse_img_outputs(inputs: list[BuiltInput], img_outs: dict, s: dict, name: s
     for b in inputs:
         key = (b.request.claim_id, s["name"])
         o = img_outs.get(key)
-        if (o is None or key in done or o.status != "ok" or o.request_hash != b.request.request_hash
+        if (o is None or done.get(key) == b.request.request_hash or o.status != "ok"
+                or o.request_hash != b.request.request_hash
                 or o.temperature != s["temperature"] or o.seed != s["seed"]):
             continue
         out.append(o.model_copy(update={"table_condition": name, "reused_from": "IMG"}))

@@ -234,7 +234,9 @@ def test_reuse_requires_same_hash_sample_and_ok_status():
                 seed=0, response="Answer: yes", finish_reason="stop", n_images=0, pred_new=True)
     ok = VerifierOutput(**base)
     assert [o.reused_from for o in reuse_img_outputs([b], {("c1", "t0"): ok}, s, "POT", {})] == ["IMG"]
-    assert reuse_img_outputs([b], {("c1", "t0"): ok}, s, "POT", {("c1", "t0"): "h"}) == []          # đã có
+    assert reuse_img_outputs([b], {("c1", "t0"): ok}, s, "POT", {("c1", "t0"): b.request.request_hash}) == []  # đã có
+    # đầu ra cũ của prompt KHÁC (vd lượt thử với prompt trước) không chặn việc chép câu trả lời IMG
+    assert len(reuse_img_outputs([b], {("c1", "t0"): ok}, s, "POT", {("c1", "t0"): "old-hash"})) == 1
     for change in ({"request_hash": "other"}, {"status": "error"}, {"seed": 1}, {"temperature": 1.0}):
         assert reuse_img_outputs([b], {("c1", "t0"): ok.model_copy(update=change)}, s, "POT", {}) == []
 
@@ -333,3 +335,26 @@ def test_pod_dashboard_renders_progress_problems_and_status(tmp_path):
         assert want in frame, want
     assert "Entailed" not in frame and "Refuted" not in frame
     assert mod.main([str(tmp_path / "pod_logs"), "--once"]) == 0
+
+
+def test_bare_code_find_and_multipart_columns():
+    assert extract_code("result = {}") == "result = {}"
+    assert "cell('T1', 'Ours', 'F1')" in extract_code("Here:\nresult = {'a': cell('T1', 'Ours', 'F1')}")
+    assert extract_code("no code at all") is None
+    assert extract_code("```python result = {'x': 1} ```") == "result = {'x': 1}"
+    f = table_frame(TWO_LEVEL, "T1")
+    r = run_code("result = {'a': cell('T1', 'Ours', 'CIFAR', 'Acc'), 'hits': find('T1', 92.4), 'none': find('T1', 50)}", [f])
+    assert r.ok and r.result["a"] == 92.4 and r.result["none"] == []
+    assert r.result["hits"] == [{"row": "Ours", "col": "CIFAR / Acc", "value": 92.4}]
+    assert {"asked_row": "find", "asked_col": "92.4", "match": "value", "row": "Ours", "col": "CIFAR / Acc",
+            "table": "T1", "value": "92.4 [*]"} in r.lookups
+    assert "first rows:" in describe(f) and "'BERT': 'CIFAR / Acc'='90.9 ± 0.2'" in describe(f)
+    assert "find(table, value)" in pp.code_prompt("c", ["cap"], describe(f), False) and pp.CODE_PROMPT_ID == "pot_code_v2"
+
+
+def test_code_pass_log_does_not_flag_missing_verdict():
+    from sciverx.utils.progress import claim_record
+    o = VerifierOutput(claim_id="validation-1", run_id="r", system="P0", evidence_setting="S-oracle", table_condition="IMG",
+                       prompt_id="pot_code_v2", request_hash="h", sample_name="t0", temperature=0.0, seed=0,
+                       response="```python\nresult = {}\n```", finish_reason="stop", n_images=1, status="parse_error")
+    assert claim_record(o, expect_verdict=False)["problems"] == [] and claim_record(o)["problems"] == ["no_verdict"]

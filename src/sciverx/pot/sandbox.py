@@ -5,7 +5,7 @@ An toàn (đủ cho code do model sinh, không phải cho code thù địch):
   bằng "_" và các hàm eval/exec/open/compile/getattr/...;
 - chạy bằng `python -I` ở tiến trình con, builtins rút gọn, giới hạn thời gian;
 - đầu ra là biến `result` (dict) dạng JSON.
-API cho model: cell, cell_text, is_bold, rows, cols, col_values, row_values, pct_change, ratio.
+API cho model: cell, cell_text, is_bold, find, rows, cols, col_values, row_values, pct_change, ratio.
 """
 
 from __future__ import annotations
@@ -21,7 +21,8 @@ ALLOWED_IMPORTS = {"math", "statistics"}
 FORBIDDEN_NAMES = {"eval", "exec", "open", "compile", "getattr", "setattr", "delattr", "globals", "locals",
                    "vars", "input", "breakpoint", "exit", "quit", "help", "memoryview", "type", "object",
                    "classmethod", "staticmethod", "super", "property"}
-_CODE_BLOCK = re.compile(r"```(?:python|py)?[ \t]*\n(.*?)```", re.S | re.I)
+_CODE_BLOCK = re.compile(r"```(?:python|py)?[ \t]*\n?(.*?)```", re.S | re.I)
+_BARE_RESULT = re.compile(r"^\s*result\s*=", re.M)
 
 
 @dataclass
@@ -35,9 +36,13 @@ class ExecResult:
 
 
 def extract_code(response: str) -> str | None:
-    """Khối ```python``` đầu tiên trong câu trả lời; None nếu không có."""
-    m = _CODE_BLOCK.search(response or "")
+    """Khối ```python``` đầu tiên; không có khối thì nhận cả câu trả lời nếu nó gán `result = ...`
+    (model hay trả `result = {...}` trần, không bọc khối code). None nếu không có code."""
+    text = response or ""
+    m = _CODE_BLOCK.search(text)
     code = m.group(1).strip() if m else ""
+    if not code and _BARE_RESULT.search(text):
+        code = text.replace("```python", "").replace("```", "").strip()
     return code or None
 
 
@@ -103,17 +108,38 @@ def _cell(t, row, col):
                         "value": v["text"], "match": "exact" if mr == mc == "exact" else "loose"})
     return v
 
-def cell(t, row, col):
+def _col(col, more):
+    return " / ".join(str(c) for c in (col, *more))
+
+def cell(t, row, col, *more):
+    col = _col(col, more)
     v = _cell(t, row, col)
     if v["num"] is None:
         raise ValueError(f"cell ({row!r}, {col!r}) of {t} has no number: {v['text']!r}")
     return v["num"]
 
-def cell_text(t, row, col):
-    return _cell(t, row, col)["text"]
+def cell_text(t, row, col, *more):
+    return _cell(t, row, _col(col, more))["text"]
 
-def is_bold(t, row, col):
-    return bool(_cell(t, row, col)["bold"])
+def is_bold(t, row, col, *more):
+    return bool(_cell(t, row, _col(col, more))["bold"])
+
+def find(t, value, tol=None):
+    """Ô có số bằng `value` (sai số tol, mặc định theo số chữ số thập phân): [{row, col, value}]."""
+    f = _table(t)
+    v = float(value)
+    if tol is None:
+        dec = len(str(value).split(".")[1]) if "." in str(value) else 0
+        tol = 0.5 * 10 ** (-dec) + 1e-9
+    hits = []
+    for x in f["rows"]:
+        for c, cv in x["cells"].items():
+            if cv["num"] is not None and abs(cv["num"] - v) <= tol:
+                hits.append({"row": x["label"], "col": c, "value": cv["num"]})
+                if len(LOOKUPS) < 100:
+                    LOOKUPS.append({"table": t, "row": x["label"], "col": c, "asked_row": "find",
+                                    "asked_col": str(value), "value": cv["text"], "match": "value"})
+    return hits
 
 def rows(t):
     return [x["label"] for x in _table(t)["rows"]]
@@ -156,7 +182,7 @@ SAFE = {n: getattr(__builtins__, n) if hasattr(__builtins__, n) else __builtins_
     "reversed", "ValueError", "LookupError", "KeyError", "ZeroDivisionError", "Exception")}
 SAFE["__import__"] = _imp
 env = {"__builtins__": SAFE, "math": math, "statistics": statistics, "cell": cell, "cell_text": cell_text,
-       "is_bold": is_bold, "rows": rows, "cols": cols, "col_values": col_values, "row_values": row_values,
+       "is_bold": is_bold, "find": find, "rows": rows, "cols": cols, "col_values": col_values, "row_values": row_values,
        "pct_change": pct_change, "ratio": ratio}
 
 def _js(x):

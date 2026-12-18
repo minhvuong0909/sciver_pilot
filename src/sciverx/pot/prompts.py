@@ -1,4 +1,4 @@
-"""Prompt của PoT. Lượt 1 (pot_code_v1): viết code tra ô và tính. Lượt 2: prompt CoT gốc của
+"""Prompt của PoT. Lượt 1 (pot_code_v2; v1 dùng ở lượt thử 20 claim ngày 18/12): viết code tra ô và tính. Lượt 2: prompt CoT gốc của
 IMG, chèn thêm khối bằng chứng tính được ngay sau phần Claim/Context/Caption. Không có gì để
 chèn (bảng không dùng được, code lỗi, kết quả rỗng) thì lượt 2 GIỐNG HỆT IMG.
 """
@@ -7,30 +7,46 @@ from __future__ import annotations
 
 import json
 
-CODE_PROMPT_ID = "pot_code_v1"
+CODE_PROMPT_ID = "pot_code_v2"
 DECIDE_PROMPT_ID = {"exec": "pot_v1", "noexec": "pot_noexec_v1"}
 
 CODE_PROMPT = """Claim: {claim}
 {captions}
 
 You are given the table image(s) above and a machine-readable copy of each table, identified by the labels below.{chart_note}
-Do NOT decide whether the claim is true. Instead, write a short Python program that looks up every table number the claim mentions or depends on, and computes every comparison or calculation the claim makes (differences, percentage changes, ratios, averages, which value is highest or lowest, whether one value is larger than another).
+Do NOT decide whether the claim is true. Instead, write a short Python program that looks up the table numbers behind the claim and computes what the claim says about them.
+Almost every claim about a table mentions or implies table values (a number, a model or setting, a "best", "higher", "improves", "drops", "outperforms"). Look up EVERY such value, and compute every comparison or calculation the claim makes: differences, percentage changes, ratios, averages, which value is highest or lowest, whether one value is larger than another. Put the comparison itself in result as True or False.
 
-Tables (row and column labels exactly as in the machine-readable copy):
+Tables (labels exactly as in the machine-readable copy; "first rows" shows how the copy is laid out):
 {tables}
 
 Available functions (already defined, do not import anything else):
-- cell(table, row, col) -> float, e.g. cell("T1", "Ours", "F1")
+- cell(table, row, col) -> float, e.g. cell("T1", "Ours", "F1"); a two-level column can be given as one label "Group / Sub" or as two arguments cell("T1", "Ours", "Group", "Sub")
+- find(table, value) -> list of {{"row", "col", "value"}} for cells equal to a number you read in the image, e.g. find("T1", 92.4). Use it when the row or column label in the image is not in the label lists above.
 - cell_text(table, row, col) -> str; is_bold(table, row, col) -> bool
 - rows(table), cols(table) -> list of labels
 - col_values(table, col) -> {{row: float}}; row_values(table, row) -> {{col: float}}
 - pct_change(old, new) -> percent change; ratio(a, b) -> a / b
 Labels are matched case-insensitively and a unique part of a label is enough.
 
-Store everything you looked up or computed in a dict named result with short descriptive keys, for example:
-result = {{"Ours F1": cell("T1", "Ours", "F1"), "BERT F1": cell("T1", "BERT", "F1"),
-          "Ours F1 > BERT F1": cell("T1", "Ours", "F1") > cell("T1", "BERT", "F1")}}
-If the claim does not depend on any number or comparison in the tables, write result = {{}}.
+Examples (adapt the labels to the tables above):
+# "Ours improves F1 over BERT by more than 1 point"
+result = {{"Ours F1": cell("T1", "Ours", "F1"), "BERT F1": cell("T1", "BERT", "F1")}}
+result["gain"] = result["Ours F1"] - result["BERT F1"]
+result["gain > 1"] = result["gain"] > 1
+# "Model X achieves the best accuracy"
+acc = col_values("T1", "Accuracy")
+result = {{"Accuracy by row": acc, "best row": max(acc, key=acc.get)}}
+result["X is best"] = "X" in result["best row"]
+# "Latency drops by about 30% when pruning is used" (label not found: locate the value read in the image)
+result = {{"cells with 12.5": find("T1", 12.5), "cells with 8.7": find("T1", 8.7)}}
+result["drop %"] = -pct_change(12.5, 8.7)
+result["drop about 30%"] = abs(result["drop %"] - 30) <= 5
+# Two tables (T1 and T2): look up the value in each table, then compare
+result = {{"T1 value": cell("T1", "Ours", "BLEU"), "T2 value": cell("T2", "Ours", "BLEU")}}
+result["T2 > T1"] = result["T2 value"] > result["T1 value"]
+
+Write result = {{}} only if the claim says nothing that can be checked against any table value.
 Answer with one ```python code block and nothing else."""
 
 EXEC_BLOCK = ("Computed evidence: a Python program looked up cells in a machine-readable copy of the table(s) "

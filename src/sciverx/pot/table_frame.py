@@ -68,13 +68,19 @@ def frame_ok(frame: dict | None) -> bool:
                 and any(v["num"] is not None for row in frame["rows"] for v in row["cells"].values()))
 
 
-def describe(frame: dict, max_labels: int = 60) -> str:
-    """Nhãn hàng/cột để model viết code tra ô (không đưa giá trị: model đọc giá trị từ ảnh)."""
+def describe(frame: dict, max_labels: int = 60, preview_rows: int = 3, preview_cols: int = 6) -> str:
+    """Nhãn hàng/cột để model viết code tra ô, kèm vài hàng đầu (nhãn + vài ô) để model biết cột nào là
+    nhãn hàng trong bản máy đọc được. Lượt kết luận vẫn đọc giá trị từ ảnh."""
     def show(xs: list[str]) -> str:
         shown = ", ".join(repr(x) for x in xs[:max_labels])
         return shown + (f", ... ({len(xs) - max_labels} more)" if len(xs) > max_labels else "")
     rows = [r["label"] for r in frame["rows"]]
     bold = sum(v["bold"] for r in frame["rows"] for v in r["cells"].values())
+    preview = []
+    for r in frame["rows"][:preview_rows]:
+        cells = list(r["cells"].items())[:preview_cols]
+        preview.append(f"    {r['label']!r}: " + ", ".join(f"{c!r}={v['text']!r}" for c, v in cells))
     return (f"{frame['id']} ({frame['caption'][:160].strip() or 'table ' + frame['table_id']})\n"
             f"  columns: [{show(frame['columns'])}]\n  rows: [{show(rows)}]"
-            + (f"\n  {bold} cells are in bold (use is_bold)" if bold else ""))
+            + (f"\n  {bold} cells are in bold (use is_bold)" if bold else "")
+            + ("\n  first rows:\n" + "\n".join(preview) if preview else ""))
