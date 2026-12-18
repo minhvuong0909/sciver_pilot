@@ -171,6 +171,22 @@ def test_pot_stage_two_passes_fallback_and_resume(mini_sciver, tmp_path):
     rep = vr.build_report(run_dir, load_gold(tmp_path / "w" / "validation" / "gold.jsonl"), None, "IMG")
     assert {"POT_vs_IMG/pred_new", "POT_NOEXEC_vs_IMG/pred_new", "POT_vs_POT_NOEXEC/pred_new"} <= set(rep["compare"])
 
+    # log tốc độ theo lô và chẩn đoán PoT
+    timing = [json.loads(x) for x in (run_dir / "POT" / "timing.jsonl").read_text("utf-8").splitlines()]
+    assert {t["label"] for t in timing} == {"pot code", "pot POT"} and all("req_per_s" in t for t in timing)
+    assert (run_dir / "IMG" / "timing.jsonl").exists() and "code_pass_s" in summary["timing_s"]
+    assert cli.resolve_stage("pot-diagnose")(cfg, argparse.Namespace()) == 0
+    import csv
+    rows = {r["claim_id"]: r for r in csv.DictReader(open(run_dir / "eval" / "pot_claims.csv", encoding="utf-8-sig"))}
+    assert rows["validation-0"]["computed"] == "support" and rows["validation-0"]["outcome_vs_img"] == "same_right"
+    assert rows["validation-2"]["pot_failure"] == "computation_wrong"           # nhãn sai, phép tính "support"
+    assert rows["validation-4"]["pot_reused_from_img"] == "True" and rows["validation-4"]["error_kind"] == "LookupError"
+    diag = json.loads((run_dir / "eval" / "pot_diagnostics.json").read_text("utf-8"))
+    f = diag["funnel"]["all (after exclusion)"]
+    assert (f["n"], f["has_table_frame"], f["exec_ok"], f["block_inserted"]) == (4, 4, 3, 3)
+    assert diag["pot_failure_stage"] == {"computation_wrong": 1} and "pot code" in diag["timing"]
+    assert "Chẩn đoán PoT" in (run_dir / "eval" / "pot_diagnostics.md").read_text("utf-8")
+
 
 def test_pot_config_loads_with_own_prep_dir_and_variants():
     c = load_config(ROOT / "configs" / "experiments" / "pot_cloud_t0.yaml")

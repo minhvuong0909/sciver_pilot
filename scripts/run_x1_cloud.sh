@@ -116,6 +116,9 @@ case "$STEP" in
     require_committed_exclude
     step "PoT: lượt 1 viết code, sandbox, lượt 2 kết luận (sau STEP=g1 của cùng config)"
     python -m sciverx pot --config "$CFG" || exit 3
+    step "Chẩn đoán PoT (CPU): phễu, nơi hỏng, tốc độ"
+    python -m sciverx pot-diagnose --config "$CFG" || exit 1
+    echo "Xem: $(run_dir "$CFG")/eval/pot_diagnostics.md và pot_claims.csv"
     ;;
   report)
     require_committed_exclude

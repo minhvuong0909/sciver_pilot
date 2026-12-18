@@ -32,6 +32,7 @@ STAGES: dict[str, str] = {
     "package": "sciverx.verifier.stage:run_verify",
     "verify": "sciverx.verifier.stage:run_verify",
     "pot": "sciverx.pot.stage:run",
+    "pot-diagnose": "sciverx.pot.diagnose:run",
     "count-tokens": "sciverx.verifier.token_count:run",
     "b0-subset": "sciverx.verifier.b0:run_subset",
     "b0-import": "sciverx.verifier.b0:run_import",

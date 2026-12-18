@@ -1,0 +1,42 @@
+# PoT: log và chẩn đoán
+
+Sau mỗi lượt chạy PoT (`STEP=g1`, `STEP=pot`), các file dưới đây cho biết **chậm ở đâu** và **hỏng ở đâu**.
+`STEP=pot` tự chạy `python -m sciverx pot-diagnose` ở cuối (chỉ CPU, chạy lại bao nhiêu lần cũng được).
+
+## File log
+
+| File | Nội dung | Dùng để |
+| --- | --- | --- |
+| `logs/x1_cloud_<step>_*.log` | Toàn bộ màn hình: môi trường (GPU, vLLM, torch, transformers), sha256 dữ liệu prep, mỗi lô một dòng | Xem lại lượt chạy, lỗi sập |
+| `<run_dir>/<điều kiện>/timing.jsonl` | Mỗi lô một dòng: số request, giây, req/s, token vào/ra, token ra lớn nhất, số bị cắt, lỗi, ETA, bộ nhớ GPU | **Điểm nghẽn tốc độ**: lô chậm, câu trả lời quá dài, GPU gần đầy |
+| `<run_dir>/manifest.json` | Config, commit, môi trường của lượt verify, số lỗi theo loại | Đối chiếu môi trường IMG với PoT |
+| `<run_dir>/POT/code_outputs.jsonl` | Lượt 1: code model viết (nguyên văn) | Đọc code của claim hỏng |
+| `<run_dir>/POT/pot_trace.jsonl` | Mỗi claim: code, chạy được không, kết quả, **ô đã tra** (nhãn hàng/cột thật, nhãn model viết, khớp chính xác hay lỏng), lỗi | Biết code tra ô nào, sai ở đâu |
+| `<run_dir>/POT/pot_summary.json` | Đếm: có khung bảng, có code, chạy được, không rỗng, khớp lỏng, dùng lại câu trả lời IMG, thời gian từng lượt, môi trường có trùng IMG không | Kiểm nhanh sau lượt thử 20 claim |
+| `<run_dir>/eval/pot_claims.csv` | **Một dòng mỗi claim**: nhóm, loại, nhãn, từng bước PoT, dự đoán và đúng/sai của IMG, POT, POT_NOEXEC, kết cục (fixed/broke), bước hỏng | Lọc, sắp xếp trong Excel; chọn claim để đọc tay |
+| `<run_dir>/eval/pot_diagnostics.md` / `.json` | Phễu theo nhóm, POT sai ở bước nào, phép tính đúng không và model có theo không, tốc độ từng lượt | **Bản đọc nhanh** |
+| `<run_dir>/eval/verdict_report.md` | So sánh thống kê (McNemar, CI) theo tiêu chí đã chốt | Kết luận chính |
+
+Nhãn đúng/sai của claim chỉ xuất hiện trong `eval/` (bước chấm). Prompt, code, trace không bao giờ có nhãn.
+
+## Đọc chẩn đoán: hỏng ở đâu thì sửa gì
+
+Phễu cho mỗi claim: có khung bảng → model viết code → code chạy được → kết quả không rỗng → chèn vào prompt →
+đổi kết luận so với IMG → fixed / broke. Bước nào tụt mạnh là điểm hỏng chính.
+
+| Dấu hiệu trong `pot_diagnostics.md` | Nghĩa | Hướng sửa |
+| --- | --- | --- |
+| `has_table_frame` thấp | Nhiều bảng không dựng được khung | Bộ tách bảng G1, danh sách loại |
+| `code` thấp | Model không viết code đúng định dạng | Prompt: ví dụ, nhắc chỉ trả một khối code |
+| Nhiều `code_error:LookupError` | Model gọi sai tên hàng/cột | Tra ô theo giá trị, đưa nhãn rõ hơn vào prompt |
+| Nhiều `code_error:ValueError` (ô không có số) | Tra trúng ô chữ, hoặc số dạng lạ | Cách tách số trong ô |
+| `result_nonempty` thấp | Model hay trả `result = {}` | Ví dụ trong prompt theo loại claim |
+| Nhiều `computation_wrong` | Code tra sai ô hoặc sai phép (xem `n_loose`, ô đã tra trong trace) | Khớp nhãn, ví dụ phép tính |
+| Nhiều `model_ignored` | Phép tính đúng mà model kết luận khác | Cách trình bày khối bằng chứng; bậc 2 (luật quyết định) |
+| `broke` nhiều ở nhóm `label=Entailed` | PoT làm model bác nhầm claim đúng | Xem khối bằng chứng của các claim đó |
+| Khớp lỏng (`loose_matches`) có nhiều `broke` | Tra nhầm ô gây hại | Siết khớp nhãn |
+| `truncated` > 0, `max_output_tokens` gần `max_tokens` | Câu trả lời bị cắt | Tăng `max_tokens` hoặc sửa prompt |
+| `slowest_chunk_s` lớn hơn nhiều lô khác, `max_gpu_mem_mb` gần đầy | Ảnh lớn, prompt dài làm chậm hoặc sắp hết bộ nhớ | Giảm `chunk_size`, kiểm ảnh lớn |
+
+Đọc tay: lọc `pot_claims.csv` theo `outcome_vs_img = broke` hoặc `pot_failure = model_ignored`, lấy `claim_id`,
+rồi xem code và ô đã tra trong `pot_trace.jsonl`, câu trả lời trong `POT/verifier_outputs.jsonl`.

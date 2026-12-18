@@ -27,6 +27,7 @@ from sciverx.schemas import ClaimInput, OracleEvidenceLocator, VerifierOutput
 from sciverx.utils.claim_list import check_locked, exclude_file_info
 from sciverx.utils.io import read_json, read_jsonl, write_jsonl
 from sciverx.utils.manifest import build_manifest, find_or_make_run_id, open_run_dir
+from sciverx.utils.progress import ChunkLogger
 from sciverx.verifier.build_inputs import BuiltInput, _caption
 from sciverx.verifier.run_vllm import EngineFatal, preprocess_image, run_samples
 from sciverx.verifier.request_hash import make_request
@@ -112,15 +113,22 @@ def run(cfg: dict, args, llm=None, load_image=preprocess_image) -> int:
     common = dict(run_id=run_id, system=vcfg.get("system", "P0"), setting="S-oracle", load_image=load_image,
                   max_retries=vcfg.get("max_retries", 1), chunk_size=vcfg.get("chunk_size", 64))
     code_path = pdir / "code_outputs.jsonl"
+    timing: dict[str, float] = {}
+    t_pass = time.monotonic()
     try:
-        run_samples(llm, code_inputs, samples, pcfg["code_max_tokens"], table_condition="IMG",
-                    done=_done(code_path), on_chunk=lambda ch: append_jsonl(code_path, ch), **common)
+        done_code = _done(code_path)
+        run_samples(llm, code_inputs, samples, pcfg["code_max_tokens"], table_condition="IMG", done=done_code,
+                    on_chunk=ChunkLogger("pot code", len(code_inputs) * len(samples) - len(done_code),
+                                         pdir / "timing.jsonl", then=lambda ch: append_jsonl(code_path, ch)),
+                    **common)
     except EngineFatal as exc:
         print(f"[pot] ENGINE SẬP ở lượt viết code: {exc}; chạy lại đúng lệnh để tiếp tục")
         return EXIT_ENGINE_CRASH
     codes = {(o.claim_id, o.sample_name): o for o in
              _compact(code_path, [(b.request.claim_id, s["name"]) for s in samples for b in code_inputs])}
 
+    timing["code_pass_s"] = round(time.monotonic() - t_pass, 1)
+    t_pass = time.monotonic()
     # ---- chạy code trong sandbox
     trace_path = pdir / "pot_trace.jsonl"
     old = {(t["claim_id"], t["sample_name"]): t for t in
@@ -142,12 +150,14 @@ def run(cfg: dict, args, llm=None, load_image=preprocess_image) -> int:
                                "error": (res.error if res else "no code block" if o.status != "error"
                                          else f"model error: {o.error}")}
     write_jsonl(trace_path, [trace[k] for k in sorted(trace)])
+    timing["sandbox_s"] = round(time.monotonic() - t_pass, 1)
 
     # ---- lượt 2: từng biến thể, prompt IMG + khối bằng chứng
     img_outs = load_previous_outputs(run_dir / "IMG" / "verifier_outputs.jsonl") if pcfg["reuse_img"] else {}
     reused: Counter = Counter()
     for var in pcfg["variants"]:
         name, mode = var["name"], var.get("mode", "exec")
+        t_pass = time.monotonic()
         for s in samples:
             inputs = []
             for c, b in zip(claims, img_inputs):
@@ -168,13 +178,17 @@ def run(cfg: dict, args, llm=None, load_image=preprocess_image) -> int:
             reused[name] += sum(o.reused_from == "IMG" and o.sample_name == s["name"]
                                 for o in load_previous_outputs(out_path).values())
             try:
-                run_samples(llm, inputs, [s], vcfg.get("max_tokens", 10240), table_condition=name,
-                            done=_done(out_path), on_chunk=lambda ch, p=out_path: append_jsonl(p, ch), **common)
+                done_dec = _done(out_path)
+                run_samples(llm, inputs, [s], vcfg.get("max_tokens", 10240), table_condition=name, done=done_dec,
+                            on_chunk=ChunkLogger(f"pot {name}", len(inputs) - len(done_dec),
+                                                 run_dir / name / "timing.jsonl",
+                                                 then=lambda ch, p=out_path: append_jsonl(p, ch)), **common)
             except EngineFatal as exc:
                 print(f"[pot] ENGINE SẬP ở {name}: {exc}; chạy lại đúng lệnh để tiếp tục")
                 return EXIT_ENGINE_CRASH
         order = [(c.claim_id, s["name"]) for s in samples for c in claims]
         _compact(out_path, order)
+        timing[f"{name}_pass_s"] = round(time.monotonic() - t_pass, 1)
         _dedupe_requests(run_dir / name / "verifier_requests.jsonl")
     summary = summarize(claims, frames, trace, samples)
     summary["reuse_img"] = pcfg["reuse_img"]
@@ -183,6 +197,7 @@ def run(cfg: dict, args, llm=None, load_image=preprocess_image) -> int:
     img_rt = (read_json(run_dir / "manifest.json") or {}).get("runtime") or {}
     summary["same_runtime_as_img_manifest"] = (None if not img_rt or not summary["runtime"]
                                                else _rt_key(img_rt) == _rt_key(summary["runtime"]))
+    summary["timing_s"] = timing
     summary["duration_s"] = round(time.monotonic() - started, 1)
     (pdir / "pot_summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
     # chỉ ASCII: console Windows (cp1252) không in được tiếng Việt
