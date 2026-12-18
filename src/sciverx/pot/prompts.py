@@ -1,4 +1,4 @@
-"""Prompt của PoT. Lượt 1 (pot_code_v3; v1, v2 dùng ở hai lượt thử 20 claim ngày 18/12: v2 nhắc
+"""Prompt của PoT. Lượt 1 (pot_code_v4; v1–v3 dùng ở ba lượt thử 20 claim ngày 18/12: v2 nhắc
 "result = {}" ở cuối nên model 7B chép nguyên mẫu đó cho mọi claim): viết code tra ô và tính. Lượt 2: prompt CoT gốc của
 IMG, chèn thêm khối bằng chứng tính được ngay sau phần Claim/Context/Caption. Không có gì để
 chèn (bảng không dùng được, code lỗi, kết quả rỗng) thì lượt 2 GIỐNG HỆT IMG.
@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import json
 
-CODE_PROMPT_ID = "pot_code_v3"
+CODE_PROMPT_ID = "pot_code_v4"
+REPAIR_PROMPT_ID = "pot_repair_v1"
 DECIDE_PROMPT_ID = {"exec": "pot_v1", "noexec": "pot_noexec_v1"}
 
 CODE_PROMPT = """Claim: {claim}
@@ -21,7 +22,7 @@ Almost every claim about a table mentions or implies table values (a number, a m
 Tables (labels exactly as in the machine-readable copy; "first rows" shows how the copy is laid out):
 {tables}
 
-Available functions (already defined, do not import anything else):
+Available functions (already defined; only the math and statistics modules can be imported, there is no pandas or numpy):
 - cell(table, row, col) -> float, e.g. cell("T1", "Ours", "F1"); a two-level column can be given as one label "Group / Sub" or as two arguments cell("T1", "Ours", "Group", "Sub")
 - find(table, value) -> list of {{"row", "col", "value"}} for cells equal to a number you read in the image, e.g. find("T1", 92.4). Use it when the row or column label in the image is not in the label lists above.
 - cell_text(table, row, col) -> str; is_bold(table, row, col) -> bool
@@ -96,3 +97,25 @@ def insert_block(img_text: str, block: str) -> str:
         if i >= 0:
             return img_text[:i] + "\n\n" + block + img_text[i:]
     return img_text.rstrip() + "\n\n" + block + "\n"
+
+
+REPAIR_SUFFIX = """
+
+Your previous program for this claim {problem}.
+Previous program:
+```python
+{code}
+```
+{error}Write a corrected program. Use only the row and column labels listed above, or find(table, value) with a number you read in the image. Only the math and statistics modules are available.
+Answer with one ```python code block and nothing else."""
+
+
+def repair_prompt(code_prompt_text: str, attempt: dict) -> str:
+    """Lượt tự sửa (một lần): prompt viết code ban đầu + code cũ + lỗi (kèm nhãn ứng viên nếu tra sai)."""
+    if not attempt.get("code"):
+        problem, err = "did not contain a Python code block", ""
+    elif not attempt.get("exec_ok"):
+        problem, err = "failed when it was run", f"Error: {attempt.get('error')}\n"
+    else:
+        problem, err = "ran but stored no looked-up value in result (it must look up at least one table value)", ""
+    return code_prompt_text + REPAIR_SUFFIX.format(problem=problem, code=attempt.get("code") or "(none)", error=err)

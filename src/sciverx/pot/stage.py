@@ -20,7 +20,8 @@ from pathlib import Path
 from sciverx.data.loader import load_paper
 from sciverx.evaluation.gold_access import load_gold
 from sciverx.m1_prepare import work_dir
-from sciverx.pot.prompts import CODE_PROMPT_ID, DECIDE_PROMPT_ID, code_prompt, evidence_block, insert_block
+from sciverx.pot.prompts import (CODE_PROMPT_ID, DECIDE_PROMPT_ID, REPAIR_PROMPT_ID, code_prompt, evidence_block,
+                                 insert_block, repair_prompt)
 from sciverx.pot.sandbox import extract_code, run_code
 from sciverx.pot.table_frame import describe, frame_ok, table_frame
 from sciverx.schemas import ClaimInput, OracleEvidenceLocator, VerifierOutput
@@ -35,7 +36,7 @@ from sciverx.verifier.stage import (EXIT_ENGINE_CRASH, _tables_by_paper, append_
                                     filter_claims, load_previous_outputs)
 
 DEFAULTS = {"variants": [{"name": "POT", "mode": "exec"}], "code_max_tokens": 1024, "timeout_s": 5.0,
-            "reuse_img": True}
+            "reuse_img": True, "repair": True}
 
 
 def pot_cfg(cfg: dict) -> dict:
@@ -134,30 +135,64 @@ def run(cfg: dict, args, llm=None, load_image=preprocess_image) -> int:
 
     timing["code_pass_s"] = round(time.monotonic() - t_pass, 1)
     t_pass = time.monotonic()
-    # ---- chạy code trong sandbox
+    # ---- chạy code trong sandbox (lần 1)
     trace_path = pdir / "pot_trace.jsonl"
     old = {(t["claim_id"], t["sample_name"]): t for t in
            (json.loads(x) for x in trace_path.read_text(encoding="utf-8").splitlines() if x.strip())} \
         if trace_path.exists() else {}
-    trace, new_trace = {}, []
+    first: dict[tuple[str, str], dict] = {}
     for (cid, sname), o in codes.items():
         prev = old.get((cid, sname))
-        if prev and prev.get("code_request_hash") == o.request_hash:
-            trace[(cid, sname)] = prev
+        if prev and prev.get("code_request_hash") == o.request_hash and "attempt1" in prev:
+            first[(cid, sname)] = prev["attempt1"]
             continue
         code = extract_code(o.response) if o.status != "error" else None
-        res = run_code(code, frames[cid], pcfg["timeout_s"]) if code else None
-        new_trace.append((cid, sname))
-        trace[(cid, sname)] = {"claim_id": cid, "sample_name": sname, "code_request_hash": o.request_hash,
-                               "code": code, "exec_ok": bool(res and res.ok),
-                               "result": res.result if res else {},
-                               "lookups": res.lookups if res else [],
-                               "n_loose": sum(lk["match"] == "loose" for lk in (res.lookups if res else [])),
-                               "error": (res.error if res else "no code block" if o.status != "error"
-                                         else f"model error: {o.error}")}
-    write_jsonl(trace_path, [trace[k] for k in sorted(trace)])
-    log_sandbox([trace[k] for k in new_trace], log_claims)
+        first[(cid, sname)] = _attempt(code, frames[cid], pcfg["timeout_s"],
+                                       None if code else ("no code block" if o.status != "error"
+                                                          else f"model error: {o.error}"))
     timing["sandbox_s"] = round(time.monotonic() - t_pass, 1)
+
+    # ---- tự sửa một lần: code lỗi, không có code, hoặc kết quả rỗng → gửi lại kèm code cũ và lỗi
+    second: dict[tuple[str, str], dict] = {}
+    if pcfg["repair"]:
+        t_pass = time.monotonic()
+        by_claim = {b.request.claim_id: b for b in code_inputs}
+        repair_path = pdir / "repair_outputs.jsonl"
+        for s in samples:
+            failed = [cid for (cid, sname), a in first.items()
+                      if sname == s["name"] and not (a["exec_ok"] and a["result"])]
+            rin = [BuiltInput(make_request(cid, REPAIR_PROMPT_ID, repair_prompt(by_claim[cid].request.text,
+                                                                                first[(cid, s["name"])]),
+                                           by_claim[cid].images), by_claim[cid].images) for cid in failed]
+            done_rep = _done(repair_path)
+            todo = sum(done_rep.get((b.request.claim_id, s["name"])) != b.request.request_hash for b in rin)
+            try:
+                run_samples(llm, rin, [s], pcfg["code_max_tokens"], table_condition="IMG", done=done_rep,
+                            on_chunk=ChunkLogger("pot repair", todo, pdir / "timing.jsonl",
+                                                 then=lambda ch: append_jsonl(repair_path, ch), log_claims=log_claims,
+                                                 max_tokens=pcfg["code_max_tokens"], expect_verdict=False), **common)
+            except EngineFatal as exc:
+                print(f"[pot] ENGINE SẬP ở lượt tự sửa: {exc}; chạy lại đúng lệnh để tiếp tục")
+                return EXIT_ENGINE_CRASH
+            reps = load_previous_outputs(repair_path)
+            for b in rin:
+                o = reps.get((b.request.claim_id, s["name"]))
+                if o is None or o.request_hash != b.request.request_hash:
+                    continue
+                code = extract_code(o.response) if o.status != "error" else None
+                second[(b.request.claim_id, s["name"])] = _attempt(
+                    code, frames[b.request.claim_id], pcfg["timeout_s"],
+                    None if code else ("no code block" if o.status != "error" else f"model error: {o.error}"))
+        timing["repair_s"] = round(time.monotonic() - t_pass, 1)
+
+    trace = {}
+    for key, a1 in first.items():
+        a2 = second.get(key)
+        use = a2 if a2 and a2["exec_ok"] and a2["result"] else a1
+        trace[key] = {"claim_id": key[0], "sample_name": key[1], "code_request_hash": codes[key].request_hash,
+                      **use, "repaired": use is a2, "attempt1": a1, **({"attempt2": a2} if a2 else {})}
+    write_jsonl(trace_path, [trace[k] for k in sorted(trace)])
+    log_sandbox([trace[k] for k in sorted(trace)], log_claims)
 
     # ---- lượt 2: từng biến thể, prompt IMG + khối bằng chứng
     img_outs = load_previous_outputs(run_dir / "IMG" / "verifier_outputs.jsonl") if pcfg["reuse_img"] else {}
@@ -220,6 +255,14 @@ def run(cfg: dict, args, llm=None, load_image=preprocess_image) -> int:
     return 0
 
 
+def _attempt(code: str | None, frames: list[dict], timeout_s: float, no_code_reason: str | None) -> dict:
+    res = run_code(code, frames, timeout_s) if code else None
+    lookups = res.lookups if res else []
+    return {"code": code, "exec_ok": bool(res and res.ok), "result": res.result if res else {},
+            "lookups": lookups, "n_loose": sum(lk["match"] == "loose" for lk in lookups),
+            "error": res.error if res else no_code_reason}
+
+
 def sandbox_line(t: dict) -> str:
     """Một dòng cho một claim sau sandbox: code có chạy không, lỗi, số ô tra, khớp lỏng, số khóa kết quả."""
     if not t.get("code"):
@@ -233,7 +276,8 @@ def sandbox_line(t: dict) -> str:
     if loose:
         lk += f" ({len(loose)} loose: " + ", ".join(f"{x['asked_row']!r}/{x['asked_col']!r} -> {x['row']!r}/{x['col']!r}"
                                                      for x in loose[:3]) + ")"
-    line = f"[pot sandbox] {t['claim_id']:<16} {status[:160]}{lk}"
+    fix = " (repaired)" if t.get("repaired") else (" (repair failed)" if "attempt2" in t else "")
+    line = f"[pot sandbox] {t['claim_id']:<16} {status[:160]}{fix}{lk}"
     return line.encode("ascii", "backslashreplace").decode("ascii")
 
 
@@ -290,6 +334,8 @@ def summarize(claims: list[ClaimInput], frames: dict, trace: dict, samples: list
             "n_samples": n, "n_code": sum(t["code"] is not None for t in trace.values()),
             "n_exec_ok": sum(t["exec_ok"] for t in trace.values()),
             "n_nonempty": sum(t["exec_ok"] and bool(t["result"]) for t in trace.values()),
+            "n_repair_tried": sum("attempt2" in t for t in trace.values()),
+            "n_repaired": sum(bool(t.get("repaired")) for t in trace.values()),
             "n_with_loose_match": sum(t.get("n_loose", 0) > 0 for t in trace.values()),
             "n_loose_lookups": sum(t.get("n_loose", 0) for t in trace.values()),
             "errors": dict(errs.most_common(15))}

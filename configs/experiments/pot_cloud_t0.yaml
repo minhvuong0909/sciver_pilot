@@ -52,3 +52,4 @@ pot:
   code_max_tokens: 1024
   timeout_s: 5
   reuse_img: true          # chép câu trả lời IMG khi request giống hệt (xem trên)
+  repair: true             # code lỗi / không có code / kết quả rỗng: gửi lại một lần kèm code cũ và lỗi

@@ -6,7 +6,7 @@ Khung là dict thuần (JSON được) để đưa vào sandbox chạy ở tiế
 
 - Nhãn cột: tiêu đề nhiều tầng gộp "Cấp 1 / Cấp 2" (không làm phẳng mất tầng nào).
   Cột đầu tiên là nhãn hàng nên không thành cột dữ liệu.
-- Nhãn hàng: chữ ở cột đầu của hàng thân bảng.
+- Nhãn hàng: ghép các cột nhãn đứng đầu (cột mà phần lớn ô không phải số), vd "Textures / Ours".
 - Nhãn rỗng → "C<j>" / "R<i>"; nhãn trùng → thêm " #2", " #3".
 - Số: số chính của ô (bỏ "± sai số", %, ký hiệu chú thích); giữ nguyên chữ của ô.
 """
@@ -39,27 +39,61 @@ def _num(text: str) -> float | None:
     return float(d) if d is not None else None
 
 
+def _numeric_text(t: str) -> bool:
+    """Ô chủ yếu là số ("92.4", "-1.5 ± 0.2", "12%"), không phải tên có chữ số ("Caltech101", "GPT-4")."""
+    letters = sum(ch.isalpha() for ch in t)
+    return _num(t) is not None and letters <= 3
+
+
+def _label_cols(grid, nh: int, max_cols: int = 3) -> int:
+    """Số cột nhãn đứng đầu: các cột liền nhau từ trái mà phần lớn ô thân bảng không phải số
+    (vd cột dataset rồi cột phương pháp). Ít nhất 1, tối đa `max_cols`, luôn chừa ít nhất 1 cột dữ liệu."""
+    k = 0
+    for j in range(min(max_cols, grid.n_cols - 1)):
+        texts = []
+        for r in range(nh, grid.n_rows):
+            c = grid.cell_at(r, j)
+            t = ((c.text_norm or c.text_raw) if c else "").strip()
+            if t:
+                texts.append(t)
+        if texts and sum(_numeric_text(t) for t in texts) / len(texts) >= 0.5:
+            break
+        k += 1
+    return max(1, k)
+
+
 def table_frame(rec: TableRecord, frame_id: str) -> dict | None:
-    """None nếu bảng không có ô nào (bảng rỗng: PoT bỏ qua, quay về IMG)."""
+    """None nếu bảng không có ô nào (bảng rỗng: PoT bỏ qua, quay về IMG).
+    Nhãn hàng = ghép các cột nhãn đứng đầu ("Textures / Ours"); ô cột đầu trống thì mang giá trị của hàng
+    trên (nhóm hàng không gộp ô). Cột dữ liệu là các cột còn lại."""
     if not rec.cells:
         return None
     grid = build_grid(rec.cells)
     nh = rec.n_header_rows
+    k = _label_cols(grid, nh)
     heads = merged_column_headers(grid, nh) if nh else [""] * grid.n_cols
-    cols = _dedupe([h.strip() or f"C{j}" for j, h in enumerate(heads)][1:])
-    rows_out, labels = [], []
+    cols = _dedupe([h.strip() or f"C{j}" for j, h in enumerate(heads)][k:])
+    rows_out, labels, carry = [], [], ""
     for r in range(nh, grid.n_rows):
-        first = grid.cell_at(r, 0)
-        labels.append(((first.text_norm or first.text_raw) if first else "").strip() or f"R{r - nh + 1}")
+        parts = []
+        for j in range(k):
+            c = grid.cell_at(r, j)
+            t = ((c.text_norm or c.text_raw) if c else "").strip()
+            if j == 0 and k > 1:
+                t, carry = (t or carry), (t or carry)
+            if t and (not parts or parts[-1] != t):
+                parts.append(t)
+        labels.append(" / ".join(parts) or f"R{r - nh + 1}")
     labels = _dedupe(labels)
-    for k, r in enumerate(range(nh, grid.n_rows)):
+    for i, r in enumerate(range(nh, grid.n_rows)):
         cells = {}
-        for j in range(1, grid.n_cols):
+        for j in range(k, grid.n_cols):
             c = grid.cell_at(r, j)
             text = ((c.text_norm or c.text_raw) if c else "").strip()
-            cells[cols[j - 1]] = {"text": text, "num": _num(text), "bold": bool(c and c.bold)}
-        rows_out.append({"label": labels[k], "cells": cells})
-    return {"id": frame_id, "table_id": rec.table_id, "caption": rec.caption, "columns": cols, "rows": rows_out}
+            cells[cols[j - k]] = {"text": text, "num": _num(text), "bold": bool(c and c.bold)}
+        rows_out.append({"label": labels[i], "cells": cells})
+    return {"id": frame_id, "table_id": rec.table_id, "caption": rec.caption, "columns": cols, "rows": rows_out,
+            "label_columns": k}
 
 
 def frame_ok(frame: dict | None) -> bool:

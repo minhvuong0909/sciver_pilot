@@ -175,7 +175,7 @@ def test_pot_stage_two_passes_fallback_and_resume(mini_sciver, tmp_path):
 
     # log tốc độ theo lô và chẩn đoán PoT
     timing = [json.loads(x) for x in (run_dir / "POT" / "timing.jsonl").read_text("utf-8").splitlines()]
-    assert {t["label"] for t in timing} == {"pot code", "pot POT"} and all("req_per_s" in t for t in timing)
+    assert {t["label"] for t in timing} == {"pot code", "pot repair", "pot POT"} and all("req_per_s" in t for t in timing)
     assert (run_dir / "IMG" / "timing.jsonl").exists() and "code_pass_s" in summary["timing_s"]
     assert cli.resolve_stage("pot-diagnose")(cfg, argparse.Namespace()) == 0
     import csv
@@ -351,7 +351,7 @@ def test_bare_code_find_and_multipart_columns():
     assert {"asked_row": "find", "asked_col": "92.4", "match": "value", "row": "Ours", "col": "CIFAR / Acc",
             "table": "T1", "value": "92.4 [*]"} in r.lookups
     assert "first rows:" in describe(f) and "'BERT': 'CIFAR / Acc'='90.9 ± 0.2'" in describe(f)
-    assert "find(table, value)" in pp.code_prompt("c", ["cap"], describe(f), False) and pp.CODE_PROMPT_ID == "pot_code_v3"
+    assert "find(table, value)" in pp.code_prompt("c", ["cap"], describe(f), False) and pp.CODE_PROMPT_ID == "pot_code_v4"
 
 
 def test_code_pass_log_does_not_flag_missing_verdict():
@@ -360,3 +360,43 @@ def test_code_pass_log_does_not_flag_missing_verdict():
                        prompt_id="pot_code_v2", request_hash="h", sample_name="t0", temperature=0.0, seed=0,
                        response="```python\nresult = {}\n```", finish_reason="stop", n_images=1, status="parse_error")
     assert claim_record(o, expect_verdict=False)["problems"] == [] and claim_record(o)["problems"] == ["no_verdict"]
+
+
+def test_composite_row_labels_when_leading_columns_are_text():
+    f = table_frame(_rec([_c(0, 0, "Dataset", True), _c(0, 1, "Method", True), _c(0, 2, "Acc", True),
+                          _c(1, 0, "Textures"), _c(1, 1, "Ours"), _c(1, 2, "71.2"),
+                          _c(2, 0, ""), _c(2, 1, "CoOp"), _c(2, 2, "69.0"),
+                          _c(3, 0, "Caltech101"), _c(3, 1, "Ours"), _c(3, 2, "95.1")]), "T1")
+    assert f["label_columns"] == 2 and f["columns"] == ["Acc"]
+    assert [r["label"] for r in f["rows"]] == ["Textures / Ours", "Textures / CoOp", "Caltech101 / Ours"]
+    r = run_code("result = {'x': cell('T1', 'Caltech101 / Ours', 'Acc')}", [f])
+    assert r.ok and r.result["x"] == 95.1
+    r = run_code("result = {'x': cell('T1', 'Ours', 'Acc')}", [f])
+    assert not r.ok and "Textures / Ours" in r.error                         # mơ hồ → lỗi kèm nhãn ứng viên
+    assert table_frame(TWO_LEVEL, "T1")["label_columns"] == 1
+
+
+def test_repair_pass_fixes_failed_code(mini_sciver, tmp_path):
+    for pid in ("2409.00001v1", "2409.00002v2"):
+        (mini_sciver / "images" / f"{pid}_figure_1.png").write_bytes(b"\x89PNG fake chart")
+    cfg = _cfg(mini_sciver, tmp_path)
+    for st in ("select", "sources", "gold", "normalize"):
+        assert cli.resolve_stage(st)(cfg, argparse.Namespace()) == 0
+
+    def responder(req):
+        if "Your previous program" in req.prompt:
+            assert "LookupError" in req.prompt and "candidates" in req.prompt
+            return GOOD
+        return _responder(req)
+    llm = ScriptedLLM(responder=responder)
+    assert cli.resolve_stage("verify")(cfg, argparse.Namespace(), llm=llm, count=wc, load_image=lambda p: b"") == 0
+    assert cli.resolve_stage("pot")(cfg, argparse.Namespace(), llm=llm, load_image=lambda p: b"") == 0
+    run_dir = next((tmp_path / "o").iterdir())
+    trace = {t["claim_id"]: t for t in map(json.loads, (run_dir / "POT" / "pot_trace.jsonl").read_text("utf-8").splitlines())}
+    t4 = trace["validation-4"]
+    assert t4["repaired"] and t4["exec_ok"] and not t4["attempt1"]["exec_ok"] and t4["attempt2"]["exec_ok"]
+    summary = json.loads((run_dir / "POT" / "pot_summary.json").read_text("utf-8"))
+    assert summary["n_repair_tried"] == 1 and summary["n_repaired"] == 1 and summary["n_nonempty"] == 4
+    n = len(llm.requests)
+    assert cli.resolve_stage("pot")(cfg, argparse.Namespace(), llm=llm, load_image=lambda p: b"") == 0
+    assert len(llm.requests) == n                                             # chạy lại: không gọi model nữa
