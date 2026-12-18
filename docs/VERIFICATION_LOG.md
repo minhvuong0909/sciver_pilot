@@ -68,6 +68,21 @@ BM25 trên kho G1, 291 claim, `k_units = 50`: Hit@1 0,83 · Hit@3 0,96 · Recall
 - Chưa làm rõ: 10 bảng ghi "Khớp" nhưng có số trong `table_html` mất ở bảng chữ (#9, 17, 18,
   19, 20, 22, 24, 29, 30, 34); cách kiểm "OCR/xem tay" chưa tách bảng nào xem tay.
 
+## Nhiễu ở T=0 trên A40: so sánh A/A tự nhiên (lượt full val)
+
+- Lượt `20261217_x1_cloud_full_t0_validation_82c77132` (A40, T=0). Ở 515 claim chỉ có biểu đồ, G1 và IMG
+  nhận cùng prompt và cùng ảnh (G1 chỉ đổi bảng, nhóm này không có bảng; test
+  `test_chart_only_claims_get_the_same_request_in_g1_and_img`).
+- Kết quả: cùng kết luận 83,7% (84 claim đổi kết luận, 49 theo một chiều, 35 chiều kia), Δ −2,7 điểm,
+  CI 95% [−6,4; +0,7], McNemar p = 0,16.
+- Suy ra: khoảng 16% claim tự đổi kết luận giữa hai lần sinh ở T=0; độ lệch chuẩn của Δ do nhiễu khoảng
+  ±1,8 điểm trên 515 claim, khoảng ±2,9 điểm trên 200 claim. Cùng mức với parity (code gốc chạy lại 20 claim:
+  16/20 cùng kết luận trên A40, 17/20 trên máy Khoa).
+- Dùng cho: PoT chép câu trả lời IMG khi request giống hệt (`pot.reuse_img`); điều kiện kèm theo CI thay
+  ngưỡng cứng.
+- **Chưa xác nhận trên file thật:** chưa đối chiếu `request_hash` của 515 claim giữa
+  `G1/verifier_requests.jsonl` và `IMG/verifier_requests.jsonl` của lượt A40 (máy này không có hai file đó).
+
 ## Môi trường đã chạy
 
 Windows 11, không GPU, `.venv` Python 3.12: torch 2.15.0+cpu, sentence-transformers 6.3.0, docling 2.150.0, transformers (tokenizer). Docling trên PDF: ~25–60 giây/bài trên CPU. API `DocumentConverter` + `PdfFormatOption`, `TableItem.caption_text`, `export_to_html`, `prov[0].page_no` đã chạy thật.

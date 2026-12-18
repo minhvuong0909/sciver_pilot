@@ -144,6 +144,22 @@ def test_pot_stage_two_passes_fallback_and_resume(mini_sciver, tmp_path):
     assert len(outs) == 4 and all(o.table_condition == "POT" and o.pred_new is True for o in outs)
     summary = json.loads((run_dir / "POT" / "pot_summary.json").read_text("utf-8"))
     assert summary["n_claims"] == 4 and summary["n_exec_ok"] == 3 and summary["n_nonempty"] == 3
+    # ô đã tra (nhãn hàng/cột thật) nằm trong khối bằng chứng và trong trace
+    assert "T1 row 'Ours', column 'F1' = 92.4" in pot["validation-0"].text
+    assert {"table": "T1", "row": "Ours", "col": "F1", "asked_row": "Ours", "asked_col": "F1", "value": "92.4",
+            "match": "exact"} in trace["validation-0"]["lookups"] and trace["validation-0"]["n_loose"] == 0
+    # request giống hệt IMG → chép câu trả lời IMG, không sinh lại (POT_NOEXEC của claim này có code nên tự sinh)
+    img_out = {o.claim_id: o for o in read_jsonl(run_dir / "IMG" / "verifier_outputs.jsonl", VerifierOutput)}
+    pot_out = {o.claim_id: o for o in outs}
+    assert pot_out["validation-4"].reused_from == "IMG" and pot_out["validation-4"].response == img_out["validation-4"].response
+    assert pot_out["validation-0"].reused_from is None
+    assert summary["n_reused_from_img"] == {"POT": 1, "POT_NOEXEC": 0} and summary["reuse_img"] is True
+    sent = [r.prompt for r in llm.requests]
+    assert sum(r == img["validation-4"].text for r in sent) == 1                  # chỉ lượt IMG gửi request này
+    # không lộ nhãn đáp án: prompt và trace không có Entailed/Refuted hay trường giải thích của dataset
+    blob = (run_dir / "POT" / "pot_trace.jsonl").read_text("utf-8") + "".join(r.text for r in pot.values()) \
+        + "".join(r.text for r in noexec.values()) + "".join(sent)
+    assert not any(w in blob for w in ("Entailed", "Refuted", "LEAK", "perturbed", "origin_statement"))
 
     n_calls = len(llm.requests)
     assert cli.resolve_stage("pot")(cfg, argparse.Namespace(), llm=llm, load_image=lambda p: b"") == 0
@@ -177,3 +193,31 @@ def test_coverage_script_counts_usable_tables_and_numeric_claims(mini_sciver, tm
     g = res["groups"]["all"]["all_claims"]
     assert g["n"] == 4 and g["pct_usable_tables"] == 100.0 and g["pct_usable_and_numeric"] == 100.0   # câu giả có mã bài (số)
     assert res["groups"]["table+chart"]["all_claims"]["n"] == 1
+
+
+def test_loose_label_match_is_recorded_and_flagged_in_the_prompt():
+    f = table_frame(_rec([_c(0, 0, "Model", True), _c(0, 1, "F1", True), _c(1, 0, "RoBERTa"), _c(1, 1, "91.0"),
+                          _c(2, 0, "Ours"), _c(2, 1, "92.4")]), "T1")
+    r = run_code("result = {'bert': cell('T1', 'BERT', 'F1'), 'col': col_values('T1', 'f1')}", [f])
+    assert r.ok and r.result["bert"] == 91.0
+    assert r.lookups[0] == {"table": "T1", "row": "RoBERTa", "col": "F1", "asked_row": "BERT", "asked_col": "F1",
+                            "value": "91.0", "match": "loose"}
+    assert r.lookups[1]["col"] == "F1" and r.lookups[1]["match"] == "exact"
+    block = pp.evidence_block("exec", result=r.result, lookups=r.lookups)
+    assert "T1 row 'RoBERTa', column 'F1' = 91.0 (asked for row 'BERT', column 'F1'; partial label match)" in block
+
+
+def test_reuse_requires_same_hash_sample_and_ok_status():
+    from sciverx.pot.stage import reuse_img_outputs
+    from sciverx.verifier.build_inputs import BuiltInput
+    from sciverx.verifier.request_hash import make_request
+    s = {"name": "t0", "temperature": 0.0, "seed": 0}
+    b = BuiltInput(make_request("c1", "sciver_p1", "prompt", []), [])
+    base = dict(claim_id="c1", run_id="r", system="P0", evidence_setting="S-oracle", table_condition="IMG",
+                prompt_id="sciver_p1", request_hash=b.request.request_hash, sample_name="t0", temperature=0.0,
+                seed=0, response="Answer: yes", finish_reason="stop", n_images=0, pred_new=True)
+    ok = VerifierOutput(**base)
+    assert [o.reused_from for o in reuse_img_outputs([b], {("c1", "t0"): ok}, s, "POT", {})] == ["IMG"]
+    assert reuse_img_outputs([b], {("c1", "t0"): ok}, s, "POT", {("c1", "t0"): "h"}) == []          # đã có
+    for change in ({"request_hash": "other"}, {"status": "error"}, {"seed": 1}, {"temperature": 1.0}):
+        assert reuse_img_outputs([b], {("c1", "t0"): ok.model_copy(update=change)}, s, "POT", {}) == []

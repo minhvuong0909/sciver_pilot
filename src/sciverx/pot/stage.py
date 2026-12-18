@@ -33,7 +33,8 @@ from sciverx.verifier.request_hash import make_request
 from sciverx.verifier.stage import (EXIT_ENGINE_CRASH, _tables_by_paper, append_jsonl, build_all_inputs,
                                     filter_claims, load_previous_outputs)
 
-DEFAULTS = {"variants": [{"name": "POT", "mode": "exec"}], "code_max_tokens": 1024, "timeout_s": 5.0}
+DEFAULTS = {"variants": [{"name": "POT", "mode": "exec"}], "code_max_tokens": 1024, "timeout_s": 5.0,
+            "reuse_img": True}
 
 
 def pot_cfg(cfg: dict) -> dict:
@@ -135,19 +136,25 @@ def run(cfg: dict, args, llm=None, load_image=preprocess_image) -> int:
         res = run_code(code, frames[cid], pcfg["timeout_s"]) if code else None
         trace[(cid, sname)] = {"claim_id": cid, "sample_name": sname, "code_request_hash": o.request_hash,
                                "code": code, "exec_ok": bool(res and res.ok),
-                               "result": res.result if res else {}, "error": (res.error if res else
-                                                                              "no code block" if o.status != "error"
-                                                                              else f"model error: {o.error}")}
+                               "result": res.result if res else {},
+                               "lookups": res.lookups if res else [],
+                               "n_loose": sum(lk["match"] == "loose" for lk in (res.lookups if res else [])),
+                               "error": (res.error if res else "no code block" if o.status != "error"
+                                         else f"model error: {o.error}")}
     write_jsonl(trace_path, [trace[k] for k in sorted(trace)])
 
     # ---- lượt 2: từng biến thể, prompt IMG + khối bằng chứng
+    img_outs = load_previous_outputs(run_dir / "IMG" / "verifier_outputs.jsonl") if pcfg["reuse_img"] else {}
+    reused: Counter = Counter()
     for var in pcfg["variants"]:
         name, mode = var["name"], var.get("mode", "exec")
         for s in samples:
             inputs = []
             for c, b in zip(claims, img_inputs):
                 t = trace.get((c.claim_id, s["name"]), {})
-                block = evidence_block(mode, result=t.get("result") if t.get("exec_ok") else None, code=t.get("code"))
+                ok = t.get("exec_ok")
+                block = evidence_block(mode, result=t.get("result") if ok else None, code=t.get("code"),
+                                       lookups=t.get("lookups") if ok else None)
                 if block is None:
                     inputs.append(b)           # giống hệt IMG
                 else:
@@ -155,6 +162,11 @@ def run(cfg: dict, args, llm=None, load_image=preprocess_image) -> int:
                                                           insert_block(b.request.text, block), b.images), b.images))
             out_path = run_dir / name / "verifier_outputs.jsonl"
             append_jsonl(run_dir / name / "verifier_requests.jsonl", [i.request for i in inputs])
+            copies = reuse_img_outputs(inputs, img_outs, s, name, _done(out_path))
+            if copies:
+                append_jsonl(out_path, copies)
+            reused[name] += sum(o.reused_from == "IMG" and o.sample_name == s["name"]
+                                for o in load_previous_outputs(out_path).values())
             try:
                 run_samples(llm, inputs, [s], vcfg.get("max_tokens", 10240), table_condition=name,
                             done=_done(out_path), on_chunk=lambda ch, p=out_path: append_jsonl(p, ch), **common)
@@ -165,12 +177,40 @@ def run(cfg: dict, args, llm=None, load_image=preprocess_image) -> int:
         _compact(out_path, order)
         _dedupe_requests(run_dir / name / "verifier_requests.jsonl")
     summary = summarize(claims, frames, trace, samples)
+    summary["reuse_img"] = pcfg["reuse_img"]
+    summary["n_reused_from_img"] = dict(reused)
+    summary["runtime"] = getattr(llm, "runtime", {})
+    img_rt = (read_json(run_dir / "manifest.json") or {}).get("runtime") or {}
+    summary["same_runtime_as_img_manifest"] = (None if not img_rt or not summary["runtime"]
+                                               else _rt_key(img_rt) == _rt_key(summary["runtime"]))
     summary["duration_s"] = round(time.monotonic() - started, 1)
     (pdir / "pot_summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
     # chỉ ASCII: console Windows (cp1252) không in được tiếng Việt
     print(f"[pot] {summary['n_claims']} table claims, {summary['n_with_frames']} with usable tables, "
           f"code {summary['n_code']}, exec ok {summary['n_exec_ok']}, non-empty {summary['n_nonempty']} -> {run_dir}")
     return 0
+
+
+def _rt_key(rt: dict) -> tuple:
+    """Phần môi trường phải trùng giữa IMG và PoT để được dùng lại câu trả lời."""
+    return tuple(str(rt.get(k)) for k in ("max_model_len", "gpu_memory_utilization", "revision", "patches",
+                                          "vllm", "torch", "gpu"))
+
+
+def reuse_img_outputs(inputs: list[BuiltInput], img_outs: dict, s: dict, name: str,
+                      done: dict) -> list[VerifierOutput]:
+    """Request GIỐNG HỆT IMG (cùng request_hash = prompt_id + nội dung + ảnh) ở cùng lượt sinh (tên,
+    temperature, seed) và câu trả lời IMG ok → chép câu trả lời IMG thay vì sinh lại: ở T=0 sinh lại
+    chỉ thêm nhiễu (khoảng 16% claim tự đổi kết luận). Bản chép ghi reused_from="IMG"."""
+    out = []
+    for b in inputs:
+        key = (b.request.claim_id, s["name"])
+        o = img_outs.get(key)
+        if (o is None or key in done or o.status != "ok" or o.request_hash != b.request.request_hash
+                or o.temperature != s["temperature"] or o.seed != s["seed"]):
+            continue
+        out.append(o.model_copy(update={"table_condition": name, "reused_from": "IMG"}))
+    return out
 
 
 def _dedupe_requests(path: Path) -> None:
@@ -192,4 +232,6 @@ def summarize(claims: list[ClaimInput], frames: dict, trace: dict, samples: list
             "n_samples": n, "n_code": sum(t["code"] is not None for t in trace.values()),
             "n_exec_ok": sum(t["exec_ok"] for t in trace.values()),
             "n_nonempty": sum(t["exec_ok"] and bool(t["result"]) for t in trace.values()),
+            "n_with_loose_match": sum(t.get("n_loose", 0) > 0 for t in trace.values()),
+            "n_loose_lookups": sum(t.get("n_loose", 0) for t in trace.values()),
             "errors": dict(errs.most_common(15))}

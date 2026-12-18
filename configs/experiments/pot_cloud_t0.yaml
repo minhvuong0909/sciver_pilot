@@ -13,10 +13,19 @@
 #   CHÍNH: dòng "POT_vs_IMG/pred_new", góc nhìn t0, mọi claim có bảng sau khi loại (407 claim). PoT thắng khi
 #     McNemar chính xác p < 0,05 VÀ CI 95% bootstrap theo bài (1.000 lần, seed 2026) không chứa 0. Mức phát
 #     hiện ước tính khoảng 7 điểm; chênh nhỏ hơn: "chưa kết luận được".
-#   ĐIỀU KIỆN KÈM: độ chính xác ở claim đúng (Entailed) của POT không thấp hơn IMG quá 3 điểm (G1 từng làm
-#     tụt 7 điểm ở nhóm này).
+#   ĐIỀU KIỆN KÈM (giống nhau cho claim đúng và claim sai): POT không được tụt CÓ Ý NGHĨA so với IMG ở
+#     nhóm đó, tức không có trường hợp cả CI 95% bootstrap của hiệu (POT − IMG) nằm dưới 0. Không dùng ngưỡng
+#     cứng (vd 3 điểm): nhiễu T=0 khoảng ±3 điểm, nửa độ rộng CI khoảng 7 điểm ở nhóm khoảng 200 claim.
+#     G1 từng làm claim đúng tụt 7 điểm; điều kiện này bắt được mức đó.
+#   DÙNG LẠI CÂU TRẢ LỜI IMG (pot.reuse_img, chốt trước): claim mà prompt lượt 2 GIỐNG HỆT IMG (cùng
+#     request_hash = prompt + ảnh, cùng lượt sinh t0, cùng temperature/seed, IMG trạng thái ok, cùng lượt chạy)
+#     được chép câu trả lời IMG (reused_from = "IMG") thay vì sinh lại; sinh lại ở T=0 chỉ thêm nhiễu (khoảng
+#     16% claim tự đổi kết luận, xem docs/VERIFICATION_LOG.md). Báo cáo ghi rõ số claim dùng chung câu trả lời
+#     (POT/pot_summary.json: n_reused_from_img) và phải chạy IMG cùng phiên máy với PoT
+#     (same_runtime_as_img_manifest).
 #   PHỤ (chỉ báo): POT_vs_POT_NOEXEC (đóng góp của việc chạy code), POT_vs_IMG/table_only và /table+chart,
-#     /all_claims, POT/pot_summary.json (tỉ lệ có code, chạy được, kết quả không rỗng).
+#     /all_claims, POT/pot_summary.json (tỉ lệ có code, chạy được, kết quả không rỗng, số lần tra ô KHỚP LỎNG
+#     n_loose_lookups: nhãn hàng/cột không trùng hẳn, ô thật được ghi trong pot_trace.jsonl và trong prompt).
 #
 # Chạy (máy thuê, từ thư mục gốc repo):
 #   CFG=configs/experiments/pot_cloud_t0.yaml STEP=prep  bash scripts/run_x1_cloud.sh   # CPU, 485 claim
@@ -37,3 +46,4 @@ pot:
   variants: [{name: POT, mode: exec}, {name: POT_NOEXEC, mode: noexec}]
   code_max_tokens: 1024
   timeout_s: 5
+  reuse_img: true          # chép câu trả lời IMG khi request giống hệt (xem trên)

@@ -30,6 +30,8 @@ class ExecResult:
     result: dict = field(default_factory=dict)
     error: str | None = None
     stdout: str = ""
+    # ô đã tra: {table, row, col, asked_row, asked_col, value, match: exact|loose}
+    lookups: list[dict] = field(default_factory=list)
 
 
 def extract_code(response: str) -> str | None:
@@ -66,21 +68,23 @@ _RUNNER = r'''
 import json, math, re, statistics, sys, io, contextlib
 payload = json.loads(sys.stdin.read())
 FRAMES = {f["id"]: f for f in payload["frames"]}
+LOOKUPS = []
 
 def _norm(s):
     s = re.sub(r"\*\*|\[[^\]]*\]", "", str(s))
     return " ".join(s.lower().split())
 
 def _find(labels, want, kind, tname):
+    """(nhãn thật, "exact" | "loose"). Loose = khớp một phần; được ghi lại để kiểm."""
     w = _norm(want)
     exact = [l for l in labels if _norm(l) == w]
     if exact:
-        return exact[0]
+        return exact[0], "exact"
     part = [l for l in labels if w and w in _norm(l)]
     if not part:
         part = [l for l in labels if len(_norm(l)) >= 3 and _norm(l) in w]
     if len(part) == 1:
-        return part[0]
+        return part[0], "loose"
     hint = part[:5] if part else labels[:8]
     raise LookupError(f"{kind} {want!r} not found uniquely in {tname}; candidates: {hint}")
 
@@ -91,9 +95,13 @@ def _table(t):
 
 def _cell(t, row, col):
     f = _table(t)
-    r = _find([x["label"] for x in f["rows"]], row, "row", t)
-    c = _find(f["columns"], col, "column", t)
-    return next(x for x in f["rows"] if x["label"] == r)["cells"][c]
+    r, mr = _find([x["label"] for x in f["rows"]], row, "row", t)
+    c, mc = _find(f["columns"], col, "column", t)
+    v = next(x for x in f["rows"] if x["label"] == r)["cells"][c]
+    if len(LOOKUPS) < 100:
+        LOOKUPS.append({"table": t, "row": r, "col": c, "asked_row": str(row), "asked_col": str(col),
+                        "value": v["text"], "match": "exact" if mr == mc == "exact" else "loose"})
+    return v
 
 def cell(t, row, col):
     v = _cell(t, row, col)
@@ -113,14 +121,22 @@ def rows(t):
 def cols(t):
     return list(_table(t)["columns"])
 
+def _log_line(t, kind, got, asked, m):
+    if len(LOOKUPS) < 100:
+        LOOKUPS.append({"table": t, "row": got if kind == "row" else "*", "col": got if kind == "column" else "*",
+                        "asked_row": str(asked) if kind == "row" else "*", "asked_col": str(asked) if kind == "column" else "*",
+                        "value": "(whole " + kind + ")", "match": m})
+
 def col_values(t, col):
     f = _table(t)
-    c = _find(f["columns"], col, "column", t)
+    c, m = _find(f["columns"], col, "column", t)
+    _log_line(t, "column", c, col, m)
     return {x["label"]: x["cells"][c]["num"] for x in f["rows"] if x["cells"][c]["num"] is not None}
 
 def row_values(t, row):
     f = _table(t)
-    r = _find([x["label"] for x in f["rows"]], row, "row", t)
+    r, m = _find([x["label"] for x in f["rows"]], row, "row", t)
+    _log_line(t, "row", r, row, m)
     return {k: v["num"] for k, v in next(x for x in f["rows"] if x["label"] == r)["cells"].items() if v["num"] is not None}
 
 def pct_change(old, new):
@@ -161,9 +177,10 @@ try:
     res = env.get("result", {})
     if not isinstance(res, dict):
         res = {"result": res}
-    out = {"ok": True, "result": _js(res), "stdout": buf.getvalue()[-1000:]}
+    out = {"ok": True, "result": _js(res), "stdout": buf.getvalue()[-1000:], "lookups": LOOKUPS}
 except BaseException as e:
-    out = {"ok": False, "error": f"{type(e).__name__}: {e}"[:500], "stdout": buf.getvalue()[-1000:]}
+    out = {"ok": False, "error": f"{type(e).__name__}: {e}"[:500], "stdout": buf.getvalue()[-1000:],
+           "lookups": LOOKUPS}
 sys.stdout.write("\n@@RESULT@@" + json.dumps(out))
 '''
 
@@ -181,4 +198,5 @@ def run_code(code: str, frames: list[dict], timeout_s: float = 5.0) -> ExecResul
     if len(tail) != 2:
         return ExecResult(False, error=f"runner failed: {(p.stderr or p.stdout)[-300:]}")
     out = json.loads(tail[1])
-    return ExecResult(out["ok"], out.get("result") or {}, out.get("error"), out.get("stdout", ""))
+    return ExecResult(out["ok"], out.get("result") or {}, out.get("error"), out.get("stdout", ""),
+                      out.get("lookups") or [])

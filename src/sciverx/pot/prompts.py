@@ -34,8 +34,8 @@ If the claim does not depend on any number or comparison in the tables, write re
 Answer with one ```python code block and nothing else."""
 
 EXEC_BLOCK = ("Computed evidence: a Python program looked up cells in a machine-readable copy of the table(s) "
-              "and computed the values below. It may have used a wrong row or column, so check them against "
-              "the table image before relying on them.\n{result}")
+              "and computed the values below. It may have used a wrong row or column, so check the cells it "
+              "used against the table image before relying on them.\nCells used:\n{cells}\nComputed:\n{result}")
 NOEXEC_BLOCK = ("A Python program was written to check the claim against a machine-readable copy of the "
                 "table(s); it was not run.\n```python\n{code}\n```")
 _ANCHORS = ("\n\nYour task", "\n\nYou will be provided")
@@ -47,10 +47,25 @@ def code_prompt(claim: str, captions: list[str], frame_text: str, has_chart: boo
     return CODE_PROMPT.format(claim=claim, captions=caps, tables=frame_text, chart_note=note)
 
 
-def evidence_block(mode: str, *, result: dict | None = None, code: str | None = None) -> str | None:
+def cells_used(lookups: list[dict] | None, limit: int = 20) -> str:
+    """Ô code đã tra, theo NHÃN HÀNG/CỘT của bảng (không phải nhãn đáp án). Khớp lỏng được ghi rõ."""
+    lines = []
+    for lk in (lookups or [])[:limit]:
+        loose = ""
+        if lk["match"] == "loose":
+            loose = f" (asked for row {lk['asked_row']!r}, column {lk['asked_col']!r}; partial label match)"
+        lines.append(f"- {lk['table']} row {lk['row']!r}, column {lk['col']!r} = {lk['value']}{loose}")
+    if lookups and len(lookups) > limit:
+        lines.append(f"- ... {len(lookups) - limit} more")
+    return "\n".join(lines) or "- (none recorded)"
+
+
+def evidence_block(mode: str, *, result: dict | None = None, code: str | None = None,
+                   lookups: list[dict] | None = None) -> str | None:
     """Khối chèn vào prompt lượt 2; None nếu không có gì đáng chèn."""
     if mode == "exec":
-        return EXEC_BLOCK.format(result=json.dumps(result, ensure_ascii=False, indent=1)) if result else None
+        return EXEC_BLOCK.format(cells=cells_used(lookups),
+                                 result=json.dumps(result, ensure_ascii=False, indent=1)) if result else None
     if mode == "noexec":
         return NOEXEC_BLOCK.format(code=code) if code else None
     raise ValueError(f"mode lạ: {mode}")

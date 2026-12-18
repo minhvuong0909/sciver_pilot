@@ -265,6 +265,8 @@ class VerifierOutput(Record):
     image_sizes: list[list[int]] = []       # [rộng, cao] của từng ảnh sau tiền xử lý
     # item_id → status của bảng đưa dạng chữ (ok | gold_unavailable | error…); rỗng nếu chỉ có ảnh
     table_status: dict[str, str] = {}
+    # điều kiện có đầu ra chép từ IMG vì request giống hệt (sciverx.pot); None = tự sinh
+    reused_from: str | None = None
 
 
 class RunManifest(Record):
