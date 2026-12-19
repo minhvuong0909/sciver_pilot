@@ -113,9 +113,24 @@ def test_full_config_uses_own_prep_dir_all_claims_and_same_generation():
     assert f["paths"]["data_root"] == c["paths"]["data_root"]
     assert f["selection"] == {"allow_mixed": True, "include_no_table": True}
     assert c["selection"] == {"allow_mixed": False}
-    assert f["verifier"] == c["verifier"] and f["b0"]["temperature"] == 0.0
+    assert f["verifier"] == {**c["verifier"], "table_conditions": ["IMG", "G1"], "max_model_len": 49152}
+    assert f["b0"]["temperature"] == 0.0
     assert f["b0"]["raw_json"] != c["b0"]["raw_json"] and f["experiment"] == "x1_cloud_full_t0"
     assert f["eval"]["exclude_claims_file"] == "configs/experiments/x1_cloud_full_t0_exclude.txt"
+
+
+def test_full_exclude_list_keeps_all_h2_claims():
+    from sciverx.utils.claim_list import load_claim_list
+    full = load_claim_list(EXP / "x1_cloud_full_t0_exclude.txt", "validation")
+    h2 = set(load_claim_list(EXP / "x1_khoa_g1_t0_exclude.txt", "validation"))
+    assert len(full) == len(set(full)) == 78 and h2 <= set(full) and len(set(full) - h2) == 6
+    # claim chỉ bảng có cờ no_header mà H2 đã kiểm tay và ghi "Khớp": giữ, không để lọc tự động đè lên
+    assert not {"validation-193", "validation-451", "validation-489"} & set(full)
+
+
+def test_full_config_states_the_main_criterion_before_running():
+    head = (EXP / "x1_cloud_full_t0.yaml").read_text(encoding="utf-8")
+    assert "CHÍNH: dòng \"G1_vs_IMG/pred_new/table_only\"" in head and "219 claim" in head
 
 
 def test_chart_only_claims_get_the_same_request_in_g1_and_img(mini_sciver, tmp_path):
@@ -147,3 +162,31 @@ def test_chart_only_claims_get_the_same_request_in_g1_and_img(mini_sciver, tmp_p
     mixed = req["G1"]["validation-3"]                                 # biểu đồ vẫn là ảnh, bảng thành chữ
     assert "Table content (as text):" in mixed.text and len(mixed.image_sha256) == 1
     assert len(req["IMG"]["validation-3"].image_sha256) == 2
+
+    # B0 nạp từ file có sẵn: ghép sai id thì dừng; đúng thì báo cáo có G1 so IMG và từng loại bằng chứng
+    import json
+    rows = json.loads((mini_sciver / "valset.json").read_text(encoding="utf-8"))
+    raw = tmp_path / "b0.json"
+    cfg["b0"] = {"raw_json": str(raw), "temperature": 0.0}
+    cfg["eval"] = {"reference": "B0", "bootstrap_n": 20, "run_dir": str(run_dir)}
+    save = lambda off: raw.write_text(json.dumps([dict(q, _idx=(i + off) % 5, response="Answer: no")   # noqa: E731
+                                                  for i, q in enumerate(rows)]), encoding="utf-8")
+    from sciverx.evaluation import verdict_report as vr
+    from sciverx.evaluation.gold_access import load_gold
+    from sciverx.verifier.b0 import import_outputs
+    save(1)
+    assert cli.resolve_stage("b0-import")(cfg, argparse.Namespace()) == 2
+    assert not (run_dir / "B0").exists()
+    save(0)
+    from sciverx.utils.io import write_jsonl
+    write_jsonl(run_dir / "B0" / "verifier_outputs.jsonl",
+                import_outputs(json.loads(raw.read_text(encoding="utf-8")), "r", temperature=0.0))
+    rep = vr.build_report(run_dir, load_gold(tmp_path / "w" / "validation" / "gold.jsonl"), None, "B0",
+                          prereg_exclude={"validation-0"})
+    n = {k: rep["compare"][f"G1_vs_IMG/pred_new{k}"]["t0"]["n"]
+         for k in ("", "/table_only", "/table+chart", "/chart_only", "/all_claims")}
+    assert n == {"": 4, "/table_only": 2, "/table+chart": 1, "/chart_only": 1, "/all_claims": 5}
+    assert rep["compare"]["G1_vs_IMG/pred_new/table_only/all_claims"]["t0"]["n"] == 3   # cùng nhóm, không loại
+    assert "G1_vs_B0/pred_new/chart_only/all_claims" in rep["compare"]
+    assert {"IMG_vs_B0/pred_new", "G1_vs_B0/pred_new/chart_only"} <= set(rep["compare"])
+    assert "| G1_vs_IMG/pred_new/chart_only | t0 | 1 |" in vr.to_markdown(rep)

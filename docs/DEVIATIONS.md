@@ -92,6 +92,23 @@ Một số bảng bằng chứng có `table_html` rỗng, mất hàng tiêu đ�
 - Báo cáo in thêm dòng `/all_claims` (mọi claim, chỉ loại claim lỗi chạy) để thấy bảng lỗi kéo G1 xuống bao nhiêu. Kết luận chỉ dùng dòng chính. Báo cáo tách `n_excluded_prereg` (chốt trước) và `n_excluded_error` (lỗi chạy).
 - Không sửa tay bảng chữ cho phân tích chính. Nếu cần, làm thành một biến thể riêng ("G1 sửa tay").
 
+## Tiêu chí X1 trên đủ val (x1_cloud_full_t0), chốt 17/12/2026 trước khi chạy IMG và G1
+
+- **Đổi phép so chính** từ "G1 so B0" (`x1_cloud_g1_t0.yaml`) sang **"G1 so IMG" trên nhóm chỉ bảng**,
+  đã loại danh sách H2 (219 claim). Lý do: G1 so B0 khác cả code lẫn dạng bảng; G1 so IMG chạy cùng máy,
+  cùng code, cùng prompt, chỉ khác bảng là chữ hay ảnh. Chốt trước khi có kết quả IMG hay G1 nào.
+  G1 so B0 trên đủ 1.000 claim vẫn báo kèm (dòng `/all_claims`), để đối chiếu với code gốc.
+- **Bất lợi của việc loại claim:** bỏ claim có bảng chữ hỏng nghĩa là kết quả chính chỉ trả lời "bảng chữ
+  có ích khi được chuyển đúng". Báo kèm dòng `/all_claims` theo từng nhóm (không loại claim nào).
+- **`max_model_len` 49.152** (lượt 291 claim: 45.056): prompt dài nhất trên 1.000 claim khoảng 35.470 token,
+  cộng `max_tokens` 10.240 vượt 45.056. Code gốc không đặt giới hạn này.
+- **B0 nạp từ file đã chạy trên máy thuê**, không chạy lại bằng `STEP=b0` (hết RAM khi nạp cả 1.000 claim
+  một lúc). Phải ghi môi trường của lượt B0 và đối chiếu với IMG, G1.
+- **Danh sách loại 78 claim:** 72 claim H2 (chỉ bảng) + 6 claim bảng + biểu đồ bị gắn cờ tự động
+  (rỗng hoặc không có tiêu đề). Nhóm bảng + biểu đồ chưa kiểm tay nên loại mọi bảng bị gắn cờ; ở nhóm chỉ
+  bảng, claim no_header mà H2 ghi "Khớp" (193, 451, 489) được giữ.
+
+
 ## Tiêu chí parity X1 (bước 4b), sửa sau khi chạy
 
 Kế hoạch ban đầu: IMG của pipeline ở T=0 phải trùng kết luận với Original T=0 (Table 4) ở ≥ 95% claim, vì cho rằng T=0 gần như tất định. Giả định này sai trên máy Khoa (vLLM 0.10.2, bf16, `cpu_offload_gb` 7).

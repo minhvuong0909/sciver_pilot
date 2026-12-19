@@ -72,10 +72,20 @@ G1 đưa bảng dạng chữ, biểu đồ vẫn là ảnh; claim chỉ biểu �
 
 1. `CFG=configs/experiments/x1_cloud_full_t0.yaml STEP=prep bash scripts/run_x1_cloud.sh`
    (CPU, ghi vào `data/processed_full/`, không đụng prep 291 claim đã khóa).
-2. Lập danh sách loại `configs/experiments/x1_cloud_full_t0_exclude.txt`: 72 claim của H2, cộng
-   claim bảng + biểu đồ có bảng chữ hỏng. Bảng của 194 claim này chưa kiểm H2: dùng
-   `scripts/review_g1_tables.py --config configs/experiments/x1_cloud_full_t0.yaml` và file
-   `data/processed_full/validation/exclude_candidates.txt`. Commit trước khi chạy G1.
-3. Cùng config: `STEP=check`, `STEP=b0`, `STEP=g1`, `STEP=report`. Không chạy lại parity.
+2. Danh sách loại đã có: `configs/experiments/x1_cloud_full_t0_exclude.txt` (78 claim = 72 claim H2 + 6
+   claim bảng + biểu đồ lọc tự động). Bảng của 194 claim bảng + biểu đồ chưa kiểm tay: nhóm này chỉ là
+   thăm dò. Danh sách bị khóa khi mở lượt chạy; muốn sửa thì sửa và commit trước bước 3.
+3. Đặt kết quả B0 T=0 đã chạy trên cùng máy (một file JSON, đủ 1.000 claim) vào
+   `outputs/b0_cloud/full_t0_run1/Qwen2.5-VL-7B-Instruct.json`, rồi kiểm:
+   `python -m sciverx b0-import --config configs/experiments/x1_cloud_full_t0.yaml`. Phải in
+   `1000/1000 claim`; claim bị ghép sai nội dung thì lệnh dừng. KHÔNG chạy `STEP=b0` (từng hết RAM).
+   Ghi lại môi trường của lượt B0 (GPU, vLLM, torch, transformers, revision, T, số claim mỗi lô): phải
+   trùng môi trường của IMG và G1, nếu không thì mọi dòng so với B0 chỉ còn là tham khảo.
+   Ở bước `report`, B0 đúng khoảng 61% (máy Khoa: 61,3). Khác 61,3 vài điểm là bình thường (khác máy);
+   lệch quá khoảng 5 điểm thì dừng: có thể nhầm file T=1 (khoảng 54) hoặc ghép sai.
+4. Cùng config: `STEP=check`, `STEP=g1` (IMG + G1), `STEP=report`. Không chạy lại parity 20 claim.
 
-Thời gian: khoảng 3,4 lần lượt 291 claim cho mỗi lượt B0 và G1.
+**Tiêu chí chính (chốt trước khi chạy):** dòng `G1_vs_IMG/pred_new/table_only`, góc nhìn `t0` (219 claim chỉ
+bảng sau khi loại). G1 thắng khi McNemar p < 0,05 và CI 95% không chứa 0. Các dòng khác chỉ báo kèm:
+`G1_vs_B0/.../all_claims` (đủ 1.000 claim), `/table+chart` (thăm dò), `/<nhóm>/all_claims` (không loại),
+`/chart_only` (phải gần 0, chỉ là nhiễu), `IMG_vs_B0` (pipeline bám code gốc). Chi tiết trong đầu file config.

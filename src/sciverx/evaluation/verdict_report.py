@@ -5,8 +5,9 @@
 - accuracy, macro-F1 từng lượt sinh (t0, t1_s1..3, b0); TB ± SD qua 3 seed; % nhất
   quán; accuracy bỏ phiếu đa số;
 - % ok / parse_error / empty / error, % bị cắt;
-- accuracy theo claim_type và theo nhãn (ở "lượt chính": t0, nếu không có thì b0).
-So với điều kiện tham chiếu (mặc định IMG) trên CÙNG claim: McNemar chính xác và CI 95%
+- accuracy theo claim_type và theo nhãn (ở "lượt chính": t0, nếu không có thì b0);
+- accuracy theo loại bằng chứng (table_only / table+chart / chart_only), cho từng lượt.
+So với điều kiện tham chiếu (mặc định IMG), và luôn so G1 với IMG, trên CÙNG claim, cả tập và từng loại bằng chứng: McNemar chính xác và CI 95%
 bootstrap theo bài, cho từng "góc nhìn" chung (t0, từng seed, majority); B0 (một lượt,
 temperature 1.0, không seed) được so với từng lượt temperature 1.0 và với t0 của bên kia.
 """
@@ -16,6 +17,7 @@ from __future__ import annotations
 from pathlib import Path
 from statistics import mean, pstdev
 
+from sciverx.evaluation.retrieval_metrics import evidence_kind
 from sciverx.evaluation.stats import cluster_bootstrap_diff, mcnemar_exact
 from sciverx.evaluation.verdict_metrics import accuracy_f1, condition_summary, majority
 from sciverx.schemas import GoldInfo, VerifierOutput
@@ -75,6 +77,7 @@ def summarize_condition(outputs: list[VerifierOutput], golds: dict[str, GoldInfo
         res["main_view"] = mv
         res["by_claim_type"] = _acc_by(v[mv], golds, lambda g: g.claim_type)
         res["by_label"] = _acc_by(v[mv], golds, lambda g: "Entailed" if g.label else "Refuted")
+        res["by_evidence"] = {name: _acc_by(p, golds, evidence_kind) for name, p in v.items()}
         out[use] = res
     return out
 
@@ -144,17 +147,26 @@ def build_report(run_dir: Path, golds: dict[str, GoldInfo], paper_of: dict[str, 
                  "conditions": {}, "compare": {}}
     for name, outs in conds.items():
         rep["conditions"][name] = summarize_condition(outs, golds)
-    if reference in conds:
-        for name, outs in conds.items():
-            if name == reference:
-                continue
-            for use in ("pred_new", "pred_old"):
-                key = f"{name}_vs_{reference}/{use}"
-                rep["compare"][key] = compare(conds[reference], outs, golds, paper_of, use,
-                                              n_boot=n_boot, exclude=excl, prereg=prereg)
-                if declared:
-                    rep["compare"][key + "/all_claims"] = compare(conds[reference], outs, golds, paper_of, use,
-                                                                  n_boot=n_boot, exclude=excl)
+    pairs = [(name, reference) for name in conds if name != reference and reference in conds]
+    if reference != "IMG" and {"G1", "IMG"} <= set(conds):
+        pairs.append(("G1", "IMG"))                  # chỉ khác dạng bảng: chữ hay ảnh
+    kinds = sorted({evidence_kind(golds[o.claim_id]) for outs in conds.values() for o in outs})
+    for name, ref in pairs:
+        for use in ("pred_new", "pred_old"):
+            key = f"{name}_vs_{ref}/{use}"
+            rep["compare"][key] = compare(conds[ref], conds[name], golds, paper_of, use,
+                                          n_boot=n_boot, exclude=excl, prereg=prereg)
+            if use == "pred_new" and len(kinds) > 1:
+                for k in kinds:
+                    a, b = ([o for o in conds[c] if evidence_kind(golds[o.claim_id]) == k] for c in (ref, name))
+                    rep["compare"][f"{key}/{k}"] = compare(a, b, golds, paper_of, use,
+                                                           n_boot=n_boot, exclude=excl, prereg=prereg)
+                    if declared:   # cùng nhóm, không loại claim nào (bảng chữ hỏng là lỗi của chính G1)
+                        rep["compare"][f"{key}/{k}/all_claims"] = compare(a, b, golds, paper_of, use,
+                                                                          n_boot=n_boot, exclude=excl)
+            if declared:
+                rep["compare"][key + "/all_claims"] = compare(conds[ref], conds[name], golds, paper_of, use,
+                                                              n_boot=n_boot, exclude=excl)
     return rep
 
 
@@ -188,6 +200,16 @@ def to_markdown(rep: dict) -> str:
         row = [_p(n["by_claim_type"].get(t, {}).get("accuracy")) for t in types]
         lab = [_p(n["by_label"].get(k, {}).get("accuracy")) for k in ("Entailed", "Refuted")]
         L.append(f"| {name} ({n['main_view']}) | " + " | ".join(row + lab) + " |")
+    kinds = sorted({k for c in rep["conditions"].values()
+                    for groups in c["pred_new"]["by_evidence"].values() for k in groups})
+    L += ["\n### Theo loại bằng chứng (mọi claim, chưa trừ danh sách loại; pred_new, pred_old trong ngoặc)\n",
+          "| Điều kiện (lượt) | " + " | ".join(kinds) + " |", "|---" * (len(kinds) + 1) + "|"]
+    for name, c in rep["conditions"].items():
+        for view, groups in c["pred_new"]["by_evidence"].items():
+            old = c["pred_old"]["by_evidence"].get(view, {})
+            row = [f"{_p(groups[k]['accuracy'])} ({_p(old.get(k, {}).get('accuracy'))})" if k in groups else "—"
+                   for k in kinds]
+            L.append(f"| {name} ({view}) | " + " | ".join(row) + " |")
     L += [f"\n## 3. So với {rep['reference']} trên cùng claim\n",
           f"Chấm chính: `pred_new` ({rep.get('scorer', '?')}). Loại {len(rep.get('excluded_error_claims', []))} "
           f"claim có lỗi chạy ở bất kỳ điều kiện nào khỏi cả hai bên; cột 'Δ giữ lỗi' tính khi giữ các claim "
@@ -196,13 +218,14 @@ def to_markdown(rep: dict) -> str:
              f"(`eval.exclude_claims_file`, sha256 `{(rep.get('exclude_claims_file') or {}).get('sha256', '?')[:12]}`, "
              f"vd bảng chuẩn không đạt H2); dòng `/all_claims` tính trên mọi claim, chỉ để báo kèm."
              if rep.get("exclude_list_declared") else "") + "\n",
-          "| So sánh | Góc nhìn | n | Acc tham chiếu | Acc | Δ (điểm) | CI 95% (bootstrap theo bài) | McNemar p | Δ giữ lỗi |",
-          "|---|---|---|---|---|---|---|---|---|"]
+          "| So sánh | Góc nhìn | n | Acc tham chiếu | Acc | Δ (điểm) | CI 95% (bootstrap theo bài) | McNemar p | Δ giữ lỗi | % cùng kết luận |",
+          "|---|---|---|---|---|---|---|---|---|---|"]
     for key, rows in rep["compare"].items():
         for view, r in rows.items():
             ci = f"[{_p(r['ci_low'])}, {_p(r['ci_high'])}]" if "ci_low" in r else "—"
             L.append(f"| {key} | {view} | {r['n']} | {_p(r['acc_a'])} | {_p(r['acc_b'])} | "
-                     f"{100 * r['diff']:+.1f} | {ci} | {r['mcnemar_p']:.4f} | {100 * r.get('diff_keep', r['diff']):+.1f} |")
-    L += ["\nĐọc: Δ > 0 nghĩa là điều kiện tốt hơn tham chiếu. Chỉ coi là khác biệt khi CI không chứa 0 "
+                     f"{100 * r['diff']:+.1f} | {ci} | {r['mcnemar_p']:.4f} | {100 * r.get('diff_keep', r['diff']):+.1f} | "
+                     f"{_p(r['agree'])} |")
+    L += ["\nĐọc: `A_vs_B`: B là tham chiếu, Δ > 0 nghĩa là A tốt hơn B. Chỉ coi là khác biệt khi CI không chứa 0 "
           "và p < 0,05. pred_old là cách chấm của paper; dùng để đối chiếu, không dùng kết luận."]
     return "\n".join(L) + "\n"

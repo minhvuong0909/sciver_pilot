@@ -125,6 +125,10 @@ def run_import(cfg: dict, args) -> int:
     claims = filter_claims(read_jsonl(work_dir(cfg) / "claims_input.jsonl", ClaimInput), cfg)
     want = {c.claim_id for c in claims}
     by_id = {raw_claim_id(q, cfg["split"]): q for q in raw}
+    wrong = [c.claim_id for c in claims if c.claim_id in by_id and by_id[c.claim_id].get("claim") != c.text]
+    if wrong:   # ghép sai id (vd _idx là vị trí trong lô) cho điểm sai mà không có dấu hiệu nào khác
+        print(f"[b0-import] {len(wrong)} claim có nội dung khác dataset, vd {wrong[:5]}: file ghép sai id, không nhập")
+        return 2
     keep = [by_id[c.claim_id] for c in claims if c.claim_id in by_id]
     outs = import_outputs(keep, rd.name, cfg["split"], float(bcfg.get("temperature", 1.0)))
     from sciverx.utils.manifest import build_manifest, open_run_dir
