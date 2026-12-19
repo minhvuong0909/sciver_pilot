@@ -25,7 +25,7 @@ from sciverx.utils.claim_list import load_claim_list  # noqa: F401  (giữ tên 
 from sciverx.utils.io import read_jsonl
 
 SEEDS = ("t1_s1", "t1_s2", "t1_s3")
-ORDER = ("B0", "IMG", "G0", "G1", "X5", "X5I", "C1", "E0", "E1", "POT", "POT_NOEXEC")
+ORDER = ("B0", "IMG", "G0", "G1", "X5", "X5I", "C1", "X5IC", "E0", "E1", "POT", "POT_NOEXEC")
 
 
 def load_conditions(run_dir: Path) -> dict[str, list[VerifierOutput]]:
@@ -154,6 +154,8 @@ def build_report(run_dir: Path, golds: dict[str, GoldInfo], paper_of: dict[str, 
         pairs.append(("POT", "POT_NOEXEC"))          # chỉ khác chạy code hay không
     if reference != "G1" and {"X5", "G1"} <= set(conds):
         pairs.append(("X5", "G1"))                   # chỉ khác khối ghi chú M4/M5
+    if reference != "IMG" and {"X5IC", "IMG"} <= set(conds):
+        pairs.append(("X5IC", "IMG"))                # chỉ khác hai khối ghi chú (bảng + biểu đồ)
     if reference != "X5" and {"X5I", "X5"} <= set(conds):
         pairs.append(("X5I", "X5"))                  # cùng ghi chú, chỉ khác bảng ảnh hay chữ
     kinds = sorted({evidence_kind(golds[o.claim_id]) for outs in conds.values() for o in outs})

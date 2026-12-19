@@ -63,6 +63,8 @@ def assist_cache_path(run_dir: Path, cond: str) -> Path:
     """X5 và X5I dùng chung một file kết quả M4/M5 (M4 chạy một lần cho cả hai); C1 lưu bảng đọc từ biểu đồ."""
     if cond == "C1":
         return run_dir / "C1" / "chart_assist.jsonl"
+    if cond == "X5IC":   # M4/M5 ở x5_assist.jsonl, biểu đồ ở chart_assist.jsonl cùng thư mục
+        return run_dir / "X5IC" / "x5_assist.jsonl"
     return run_dir / ("X5" if cond in ("X5", "X5I") else cond) / "x5_assist.jsonl"
 
 
@@ -129,9 +131,11 @@ def build_all_inputs(cfg: dict, claims: list[ClaimInput], cond: str, llm, count:
         locs = {cid: OracleEvidenceLocator.from_gold(g) for cid, g in load_gold(work_dir(cfg) / "gold.jsonl").items()}
         # X5 = bảng chữ G1 + khối ghi chú M4/M5 (sciverx.oracle_assist); X5I = ảnh bảng (như IMG) + cùng
         # khối ghi chú; IMG = ảnh bảng. M4 luôn chọn ô trên bảng chữ G1 (X5 và X5I dùng chung kết quả).
-        table_cond = {"X5": "G1", "X5I": "IMG", "C1": "IMG"}.get(cond, cond)
-        tables = _tables_by_paper(cfg, "G1" if cond in ("X5", "X5I") else cond) if cond not in ("IMG", "C1") else {}
-        x5 = (cfg.get("x5") or {}) if cond in ("X5", "X5I") else None
+        # X5IC = ảnh như IMG + ghi chú bảng của X5I (claim có bảng) + số liệu biểu đồ của C1 (claim có biểu đồ)
+        table_cond = {"X5": "G1", "X5I": "IMG", "C1": "IMG", "X5IC": "IMG"}.get(cond, cond)
+        tables = (_tables_by_paper(cfg, "G1" if cond in ("X5", "X5I", "X5IC") else cond)
+                  if cond not in ("IMG", "C1") else {})
+        x5 = (cfg.get("x5") or {}) if cond in ("X5", "X5I", "X5IC") else None
         if x5 is not None and vcfg.get("unified", False):
             raise ValueError("X5/X5I giữ prompt sciver_p*: không dùng cùng verifier.unified")
         notes_of: dict[str, dict] = {}
@@ -158,13 +162,16 @@ def build_all_inputs(cfg: dict, claims: list[ClaimInput], cond: str, llm, count:
                     append_jsonl(assist_cache, recs)
                 notes_of.update({r["claim_id"]: r for r in recs})
                 print(f"[x5] M4/M5 {min(i + step, len(todo))}/{len(todo)} claim", flush=True)
-        chart_notes = (chart_notes_for_claims(cfg, claims, locs, llm, assist_cache, load_image)
-                       if cond == "C1" else {})
+        chart_cache = (assist_cache.with_name("chart_assist.jsonl") if cond == "X5IC" and assist_cache is not None
+                       else assist_cache)
+        chart_notes = (chart_notes_for_claims(cfg, claims, locs, llm, chart_cache, load_image)
+                       if cond in ("C1", "X5IC") else {})
         text_bold = bool(vcfg.get("text_bold", False))
         for c in claims:
             paper = load_paper(root, f"papers/{c.paper_id}.json")
             rec = notes_of.get(c.claim_id)
-            notes = note_for(rec, x5) if rec is not None else chart_notes.get(c.claim_id, "")
+            parts = [note_for(rec, x5) if rec is not None else "", chart_notes.get(c.claim_id, "")]
+            notes = "\n\n".join(p for p in parts if p)
             b = build_oracle(c, locs[c.claim_id], paper, table_cond, tables.get(c.paper_id, {}), root,
                              unified=vcfg.get("unified", False), notes=notes, text_bold=text_bold)
             if rec is not None:
