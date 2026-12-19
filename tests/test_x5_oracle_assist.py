@@ -132,12 +132,11 @@ def test_prompt_instruction_unchanged_only_evidence_differs(mini_sciver):
     assert x5.request.request_hash != g1.request.request_hash
 
 
-def test_notes_refused_with_images_or_unified(mini_sciver):
+def test_notes_refused_with_unified(mini_sciver):
+    # ảnh bảng + ghi chú (X5I) được phép, xem tests/test_x5i.py; prompt thống nhất thì không
     claims, golds, tables = _mini(mini_sciver)
     paper = load_paper(mini_sciver, f"papers/{claims[0].paper_id}.json")
     loc = OracleEvidenceLocator.from_gold(golds[0])
-    with pytest.raises(ValueError):
-        build_oracle(claims[0], loc, paper, "IMG", tables, mini_sciver, notes="x")
     with pytest.raises(ValueError):
         build_oracle(claims[0], loc, paper, "G1", tables, mini_sciver, unified=True, notes="x")
 
