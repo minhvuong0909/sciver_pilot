@@ -27,6 +27,7 @@ from sciverx.schemas import ClaimInput, EvidenceUnit, OracleEvidenceLocator, Tab
 from sciverx.utils.claim_list import check_locked, exclude_file_info
 from sciverx.utils.io import read_json, read_jsonl, write_jsonl
 from sciverx.utils.manifest import build_manifest, find_or_make_run_id, open_run_dir, update_manifest
+from sciverx.utils.progress import ChunkLogger
 from sciverx.verifier.build_inputs import BuiltInput, build_oracle
 from sciverx.verifier.run_vllm import EngineFatal, preprocess_image, run_samples
 
@@ -132,7 +133,11 @@ def run_verify(cfg: dict, args, llm=None, count: Callable[[str], int] | None = N
                               setting=vcfg["setting"], table_condition=cond, load_image=load_image,
                               max_retries=vcfg.get("max_retries", 1), done=done,
                               chunk_size=vcfg.get("chunk_size", 64),
-                              on_chunk=lambda chunk, p=out_path: append_jsonl(p, chunk),
+                              on_chunk=ChunkLogger(f"verify {cond}", len(inputs) * len(samples) - len(done),
+                                                   run_dir / cond / "timing.jsonl",
+                                                   then=lambda chunk, p=out_path: append_jsonl(p, chunk),
+                                                   log_claims=vcfg.get("log_claims", "problems"),
+                                                   max_tokens=vcfg.get("max_tokens", 10240)),
                               isolate=crash.isolated(), give_up=give_up)
         except EngineFatal as exc:
             crash.record(exc.keys, str(exc))

@@ -8,13 +8,14 @@
 #   STEP=b0     bash scripts/run_x1_cloud.sh   code gốc T=0 trên 291 claim (mốc so sánh)
 #   STEP=parity bash scripts/run_x1_cloud.sh   code gốc chạy lại + IMG trên 20 claim, so theo tiêu chí parity
 #   STEP=g1     bash scripts/run_x1_cloud.sh   verify T=0, mọi table_conditions của config (291 claim: G1; full: IMG + G1)
+#   STEP=pot    bash scripts/run_x1_cloud.sh   PoT (config có mục pot, vd pot_cloud_t0.yaml)
 #   STEP=report bash scripts/run_x1_cloud.sh   nhập B0, so G1 với B0
 # Biến tùy chọn: CFG, PARITY_CFG, PARITY_IDS, SCIVER_DIR.
 # Chạy lại đúng lệnh sau khi bị ngắt: verify chạy tiếp từ chỗ dừng; B0 bỏ qua nếu đã có kết quả.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-STEP=${STEP:?Đặt STEP=prep|check|b0|parity|g1|report}
+STEP=${STEP:?Đặt STEP=prep|check|b0|parity|g1|pot|report}
 CFG=${CFG:-configs/experiments/x1_cloud_g1_t0.yaml}
 PARITY_CFG=${PARITY_CFG:-configs/experiments/x1_cloud_t0_parity.yaml}
 PARITY_IDS=${PARITY_IDS:-configs/experiments/x1_khoa_t0_parity_ids.txt}
@@ -75,6 +76,7 @@ case "$STEP" in
     step "Chuẩn bị claim và bảng G1 (CPU) vào $WORK"
     for s in select sources gold normalize; do python -m sciverx "$s" --config "$CFG" || exit 1; done
     python scripts/g1_exclude_candidates.py --config "$CFG" --out "$WORK/exclude_candidates.txt" || exit 1
+    python scripts/count_transparent_images.py --config "$CFG" || exit 1   # ảnh nền đen (báo kèm, không chặn)
     echo "Tiếp: kiểm tay bảng chưa có H2 (scripts/review_g1_tables.py --config $CFG), lập và commit eval.exclude_claims_file"
     ;;
   check)
@@ -109,6 +111,14 @@ case "$STEP" in
     require_committed_exclude
     step "Verify T=0: mọi table_conditions của $CFG"
     python -m sciverx verify --config "$CFG" || exit 3
+    ;;
+  pot)
+    require_committed_exclude
+    step "PoT: lượt 1 viết code, sandbox, lượt 2 kết luận (sau STEP=g1 của cùng config)"
+    python -m sciverx pot --config "$CFG" || exit 3
+    step "Chẩn đoán PoT (CPU): phễu, nơi hỏng, tốc độ"
+    python -m sciverx pot-diagnose --config "$CFG" || exit 1
+    echo "Xem: $(run_dir "$CFG")/eval/pot_diagnostics.md và pot_claims.csv"
     ;;
   report)
     require_committed_exclude

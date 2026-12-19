@@ -34,3 +34,4 @@ cache/
 .idea/
 .DS_Store
 Thumbs.db
+pod_logs/
