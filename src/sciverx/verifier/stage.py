@@ -75,8 +75,16 @@ def chart_notes_for_claims(cfg: dict, claims: list[ClaimInput], locs: dict, llm,
     c1 = cfg.get("c1") or {}
     root = Path(cfg["paths"]["data_root"])
     done: dict[str, dict] = {}
+    if c1.get("reuse_cache"):
+        # Bảng đọc ở lượt trước (cùng prompt đọc biểu đồ, T=0): dùng lại, trừ ảnh bị cắt vì hết token (đọc lại với
+        # max_chart_tokens hiện tại). Chỉ đỡ tốn GPU; bước đọc biểu đồ không thấy claim nên không rò gì.
+        old = Path(c1["reuse_cache"])
+        if not old.exists():
+            raise FileNotFoundError(f"c1.reuse_cache không có: {old}")
+        done = {r["image_path"]: r for r in read_jsonl(old)
+                if r.get("chart_prompt") == CHART_PROMPT_VERSION and r.get("status") != "truncated"}
     if cache is not None and cache.exists():
-        done = {r["image_path"]: r for r in read_jsonl(cache) if r.get("chart_prompt") == CHART_PROMPT_VERSION}
+        done.update({r["image_path"]: r for r in read_jsonl(cache) if r.get("chart_prompt") == CHART_PROMPT_VERSION})
     todo, seen = [], set()
     for c in claims:
         paper = None
@@ -103,7 +111,7 @@ def chart_notes_for_claims(cfg: dict, claims: list[ClaimInput], locs: dict, llm,
         items = locs[c.claim_id].visual_items
         tabs = [(k, (done.get(v["image_path"]) or {}).get("table", "")) for k, v in enumerate(items, 1)
                 if v["item_type"] != "table"]
-        out[c.claim_id] = render_chart_notes(tabs)
+        out[c.claim_id] = render_chart_notes(tabs, int(c1.get("notes_version", 1)))
     return out
 
 

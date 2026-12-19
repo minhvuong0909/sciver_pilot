@@ -165,3 +165,10 @@ Kế hoạch ban đầu: IMG của pipeline ở T=0 phải trùng kết luận v
 - `X5IC` = request IMG + ghi chú bảng của X5I (claim có bảng, M4 "matched") + số liệu biểu đồ của C1 (claim có biểu đồ), ghi chú bảng đứng trước. M4 ghi ở `<run>/X5IC/x5_assist.jsonl`, biểu đồ ở `<run>/X5IC/chart_assist.jsonl`. Claim không có khối nào chép câu trả lời IMG.
 - Báo cáo thêm cặp `X5IC_vs_IMG` khi mốc (`eval.reference`) không phải IMG. Bước 5 lấy mốc là B0 (code gốc), vì câu hỏi là pipeline có hơn SciVer gốc trên đủ val không.
 - Ghép sau khi đã thấy kết quả C1 và X5I trên val; không chỉnh tham số nào của hai khối theo kết quả đó. Lượt bước 5 vẫn là val (đã xem), nên số cho paper lấy từ test, chạy một lần.
+
+## C1 bản 2 (`c1v2_cloud_t0.yaml`), sửa sau lượt `c1_cloud_t0` 19/12/2026
+
+- Lượt `20261219_c1_cloud_t0_validation_458aeca8`: tiêu chí chính đạt (+5,6, p 0,024) nhưng điều kiện kèm trượt (Entailed −8,3, CI dưới 0).
+- Chia 515 claim theo bài thành hai nửa, chốt TRƯỚC khi xem nhãn từng claim (`scripts/half_check.py`, 13:20 UTC). Chẩn đoán chỉ trên nửa A (250 claim): Entailed nửa A không tụt (67,7 → 70,7); trong 17 claim đúng bị bác có các trường hợp model coi giá trị đọc xấp xỉ là mâu thuẫn với số của claim. Bảng trông bịa không phải nguyên nhân (bỏ chúng chỉ làm mất claim sai được bắt), nên không lọc bảng.
+- Bản 2: `c1.notes_version: 2` thêm "~" trước mỗi giá trị số; `c1.max_chart_tokens: 3072` đọc lại 70 ảnh bị cắt; `c1.reuse_cache` dùng lại bảng của lượt trước cho ảnh khác (cùng prompt đọc biểu đồ, T=0, không thấy claim). Prompt SciVer và prompt đọc biểu đồ không đổi.
+- Kiểm trên nửa B (265 claim) theo tiêu chí trong config. Nửa A đã bị xem nên số trên nửa A và cả 515 claim chỉ là tham khảo.

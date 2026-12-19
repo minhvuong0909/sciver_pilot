@@ -127,9 +127,34 @@ def extract_charts(items: Sequence[tuple[str, str]], llm: LLMClient, cfg: dict |
     return out
 
 
-def render_chart_notes(tables: Sequence[tuple[int, str]]) -> str:
-    """tables = [(thứ tự item trong claim, bảng)] của các biểu đồ đọc được. "" nếu không có bảng nào."""
+def _num(text: str) -> float | None:
+    """Số ở ĐẦU ô ("75", "75%", "0.9 s"); None nếu ô không bắt đầu bằng số."""
+    m = _NUM.match(text.strip().lstrip("~≈").replace(",", "")) if text else None
+    return float(m.group()) if m else None
+
+
+def mark_approx(table: str) -> str:
+    """Thêm "~" trước mỗi giá trị số trong phần dữ liệu (không đụng tiêu đề và cột đầu), để mỗi con số tự mang dấu
+    "xấp xỉ": ở nửa chẩn đoán, model coi 75 (đọc từ biểu đồ) và 76 (claim) là mâu thuẫn dù nhãn khối đã ghi "approximate"."""
+    lines = table.splitlines()
+    out = lines[:2]
+    for ln in lines[2:]:
+        if not ln.startswith("|"):
+            out.append(ln)
+            continue
+        cells = _cells(ln)
+        cells = cells[:1] + [("~" + c if _num(c) is not None and not c.startswith(("~", "≈")) else c)
+                             for c in cells[1:]]
+        out.append("| " + " | ".join(cells) + " |")
+    return "\n".join(out)
+
+
+def render_chart_notes(tables: Sequence[tuple[int, str]], version: int = 1) -> str:
+    """tables = [(thứ tự item trong claim, bảng)] của các biểu đồ đọc được. "" nếu không có bảng nào.
+    version 2 (c1.notes_version): đánh "~" trước mỗi giá trị số."""
     tables = [(k, t) for k, t in tables if t]
+    if version >= 2:
+        tables = [(k, mark_approx(t)) for k, t in tables]
     if not tables:
         return ""
     parts = [NOTES_LABEL]

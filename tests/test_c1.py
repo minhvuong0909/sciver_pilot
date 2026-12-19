@@ -184,3 +184,30 @@ def test_stage_x5ic_combines_table_and_chart_notes(mini_sciver, tmp_path):
         if has_t and has_c:
             assert r.text.index(CELLS_LABEL) < r.text.index(NOTES_LABEL)
     assert any(CELLS_LABEL in r.text for r in reqs) and any(NOTES_LABEL in r.text for r in reqs)
+
+
+def test_chart_notes_v2_mark_values_as_approximate():
+    from sciverx.chart_assist import mark_approx
+    t = "| Cat | Real | MD |\n|---|---|---|\n| Kidney | 75 | 65% |\n| Mean | n/a | ~55 |\n(table cut to the first 40 rows)"
+    assert mark_approx(t).splitlines() == ["| Cat | Real | MD |", "|---|---|---|", "| Kidney | ~75 | ~65% |",
+                                           "| Mean | n/a | ~55 |", "(table cut to the first 40 rows)"]
+    assert "~75" in render_chart_notes([(1, t)], 2) and "~75" not in render_chart_notes([(1, t)])
+
+
+def test_stage_c1_reuse_cache_rereads_only_truncated(mini_sciver, tmp_path):
+    import json
+    old = tmp_path / "old_chart_assist.jsonl"
+    old.write_text(json.dumps({"image_path": "images/2409.00001v1_figure_1.png", "status": "truncated", "table": "",
+                               "chart_prompt": 1}) + "\n" + json.dumps(
+        {"image_path": "images/2409.00002v2_figure_1.png", "status": "ok", "chart_prompt": 1,
+         "table": "| a | b |\n|---|---|\n| 1 | 2 |"}) + "\n", encoding="utf-8")
+    cfg = _cfg(mini_sciver, tmp_path, "S-oracle", ["IMG", "C1"])
+    cfg["verifier"]["reuse_identical"] = {"C1": "IMG"}
+    cfg["c1"] = {"reuse_cache": str(old), "notes_version": 2}
+    llm = ScriptedLLM(responder=_responder)
+    assert cli.resolve_stage("verify")(cfg, argparse.Namespace(), llm=llm, count=wc, load_image=lambda p: b"") == 0
+    reads = [q for q in llm.requests if q.prompt.startswith("Read the chart")]
+    assert len(reads) == 1                                   # chỉ ảnh bị cắt được đọc lại
+    run_dir = next((tmp_path / "o").iterdir())
+    reqs = read_jsonl(run_dir / "C1" / "verifier_requests.jsonl", VerifierRequest)
+    assert any("| ~70.5 |" in r.text for r in reqs) and any("| ~2 |" in r.text for r in reqs)
