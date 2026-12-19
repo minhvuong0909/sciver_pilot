@@ -71,7 +71,9 @@ def cells_used(lookups: list[dict] | None, limit: int = 20) -> str:
     for lk in (lookups or [])[:limit]:
         loose = ""
         if lk["match"] == "loose":
-            loose = f" (asked for row {lk['asked_row']!r}, column {lk['asked_col']!r}; partial label match)"
+            how = ("row and column swapped" if lk.get("swapped") else
+                   "row found by a text cell, not by its label" if lk.get("row_by_text") else "partial label match")
+            loose = f" (asked for row {lk['asked_row']!r}, column {lk['asked_col']!r}; {how})"
         lines.append(f"- {lk['table']} row {lk['row']!r}, column {lk['col']!r} = {lk['value']}{loose}")
     if lookups and len(lookups) > limit:
         lines.append(f"- ... {len(lookups) - limit} more")
