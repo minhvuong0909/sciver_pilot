@@ -50,6 +50,7 @@ def build_oracle(claim: ClaimInput, loc: OracleEvidenceLocator, paper: dict, tab
     notes (X5, X5I): khối ô bảng và phép tính do M4/M5 dựng. Với bảng chữ (X5): chèn ngay sau khối
     bảng chữ. Với ảnh bảng (X5I, table_condition IMG): đặt ở đúng vị trí đó (đầu nội dung, trước
     prompt gốc), không có khối bảng chữ. Chỉ dùng với prompt sciver_p*; câu lệnh prompt không đổi.
+    C1: notes là số liệu đọc từ biểu đồ (sciverx.chart_assist), cùng vị trí với X5I.
     text_bold: bảng chữ đánh dấu ô in đậm bằng **...** (ảnh bảng cho model thấy chữ đậm; bảng chữ
     mặc định bỏ, xem tables/linearize.py)."""
     loc = _require_locator(loc)
@@ -80,10 +81,11 @@ def build_oracle(claim: ClaimInput, loc: OracleEvidenceLocator, paper: dict, tab
             raise ValueError("notes (X5/X5I) chỉ dùng với prompt sciver_p*")
         if blocks:
             table_block += "\n" + notes.strip() + "\n"
-        elif table_condition == "IMG" and any(v["item_type"] == "table" for v in items):
+        elif table_condition == "IMG" and items:
+            # X5I (ghi chú bảng) và C1 (số liệu đọc từ biểu đồ): ảnh giữ nguyên, khối ghi chú đặt trước
             table_block = notes.strip() + "\n"
         else:
-            raise ValueError("notes (X5/X5I) cần bảng bằng chứng (chữ hoặc ảnh)")
+            raise ValueError("notes (X5/X5I/C1) cần bằng chứng thị giác (bảng chữ, hoặc ảnh với IMG)")
     if unified:
         pid = "unified_v1"
         evidence = "\n".join(x for x in [table_block.strip(), "Captions: " + " | ".join(caps),
