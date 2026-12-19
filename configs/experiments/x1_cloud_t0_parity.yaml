@@ -1,0 +1,14 @@
+# Parity X1 trên máy GPU thuê, T=0, 20 claim (configs/experiments/x1_khoa_t0_parity_ids.txt).
+# IMG của pipeline phải tương đương code SciVer gốc chạy trên CÙNG máy. Tiêu chí như
+# x1_khoa_t0_parity.yaml (docs/DEVIATIONS.md, mục "Tiêu chí parity X1"):
+#   1. prompt chữ và ảnh của pipeline trùng code gốc ở mọi claim (parity-check lúc prep, 291/291);
+#   2. lượt chạy không sập, không câu trả lời rỗng;
+#   3. McNemar chính xác giữa "IMG lệch B0 lượt 1" và "B0 lượt 2 lệch B0 lượt 1", p ≥ 0,05
+#      (scripts/x1_parity_cmp.py tính).
+# Chạy: STEP=parity bash scripts/run_x1_cloud.sh (sau STEP=b0).
+base: x1_cloud_g1_t0.yaml
+experiment: x1_cloud_t0_parity
+verifier:
+  table_conditions: [IMG]
+eval:
+  exclude_claims_file: null                 # parity xét pipeline có tương đương code gốc, không xét bảng chữ
