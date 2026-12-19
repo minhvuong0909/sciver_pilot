@@ -5,7 +5,8 @@
   {work}/{split}/gold.jsonl           GoldInfo (file riêng)
   {work}/{split}/ids.txt (+ ids.sha256)
 Tiêu chí mặc định: mọi bằng chứng thị giác là bảng. allow_mixed: có ít nhất
-một bảng, phần còn lại là biểu đồ. claim_id = "{split}-{vị trí trong file}"
+một bảng, phần còn lại là biểu đồ. include_no_table (chỉ dùng cùng allow_mixed): lấy
+thêm claim chỉ có biểu đồ, tức đủ cả split (vd 1.000 claim validation). claim_id = "{split}-{vị trí trong file}"
 vì request_id của dataset bị trùng.
 """
 
@@ -28,9 +29,13 @@ def table_status(query: dict) -> str:
     return "mixed" if n_tab else "no_table"
 
 
-def select_claims(rows: list[dict], split: str, allow_mixed: bool = False
+def select_claims(rows: list[dict], split: str, allow_mixed: bool = False, include_no_table: bool = False
                   ) -> tuple[list[ClaimInput], list[GoldInfo]]:
+    if include_no_table and not allow_mixed:
+        raise ValueError("selection.include_no_table cần selection.allow_mixed: true")
     ok = {"all_table", "mixed"} if allow_mixed else {"all_table"}
+    if include_no_table:
+        ok.add("no_table")
     claims, golds = [], []
     for i, q in enumerate(rows):
         if table_status(q) not in ok:
@@ -65,7 +70,8 @@ def distribution(golds: list[GoldInfo]) -> dict[str, int]:
 def run(cfg: dict, args) -> int:
     split = cfg["split"]
     rows = load_split(cfg["paths"]["data_root"], split)
-    claims, golds = select_claims(rows, split, cfg.get("selection", {}).get("allow_mixed", False))
+    sel = cfg.get("selection", {})
+    claims, golds = select_claims(rows, split, sel.get("allow_mixed", False), sel.get("include_no_table", False))
     if cfg.get("limit"):
         claims, golds = claims[: cfg["limit"]], golds[: cfg["limit"]]
     stats = write_selection(Path(cfg["paths"]["work"]) / split, claims, golds)

@@ -3,6 +3,7 @@
 # Mọi lượt được so đều chạy trên CHÍNH máy này. Xem docs/x1_cloud/README.md.
 #
 # Chạy từ thư mục gốc repo, môi trường "sciver" (bash scripts/setup_gpu.sh; pip install -e .):
+#   STEP=prep   bash scripts/run_x1_cloud.sh   chỉ cho config mới (vd x1_cloud_full_t0): chọn claim, bảng G1 (CPU)
 #   STEP=check  bash scripts/run_x1_cloud.sh   môi trường, GPU, dữ liệu prep (sha256), danh sách loại
 #   STEP=b0     bash scripts/run_x1_cloud.sh   code gốc T=0 trên 291 claim (mốc so sánh)
 #   STEP=parity bash scripts/run_x1_cloud.sh   code gốc chạy lại + IMG trên 20 claim, so theo tiêu chí parity
@@ -13,16 +14,19 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-STEP=${STEP:?Đặt STEP=check|b0|parity|g1|report}
+STEP=${STEP:?Đặt STEP=prep|check|b0|parity|g1|report}
 CFG=${CFG:-configs/experiments/x1_cloud_g1_t0.yaml}
 PARITY_CFG=${PARITY_CFG:-configs/experiments/x1_cloud_t0_parity.yaml}
 PARITY_IDS=${PARITY_IDS:-configs/experiments/x1_khoa_t0_parity_ids.txt}
 SCIVER_DIR=${SCIVER_DIR:-third_party/SciVer}
 SCIVER_COMMIT=0a97282
-B0_RUN1=outputs/b0_cloud/t0_run1/Qwen2.5-VL-7B-Instruct.json
 B0_RERUN=outputs/b0_cloud/t0_parity_rerun/Qwen2.5-VL-7B-Instruct.json
-WORK=data/processed/validation
 export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}" TOKENIZERS_PARALLELISM=false
+# Thư mục prep và file kết quả B0 lấy từ config (x1_cloud_full_t0 dùng data/processed_full)
+cfg_get() { python -c "import sys; from sciverx.config import load_config; from sciverx.m1_prepare import work_dir
+c = load_config(sys.argv[1]); print(work_dir(c) if sys.argv[2] == 'work' else c['b0']['raw_json'])" "$CFG" "$1"; }
+WORK=$(cfg_get work) || exit 1
+B0_RUN1=$(cfg_get b0)  || exit 1
 
 mkdir -p logs
 LOG="logs/x1_cloud_${STEP}_$(date +%Y%m%d_%H%M%S).log"
@@ -32,7 +36,7 @@ step() { echo; echo "=== [$(date '+%F %T')] $*"; }
 env_info() {
   step "Môi trường"
   echo "nhánh: $(git rev-parse --abbrev-ref HEAD) | commit: $(git rev-parse --short HEAD) | chưa commit: $(git status --porcelain | wc -l) file"
-  echo "config: $CFG"
+  echo "config: $CFG | prep: $WORK | B0: $B0_RUN1"
   nvidia-smi --query-gpu=name,driver_version,memory.total,memory.used --format=csv 2>/dev/null || echo "không có nvidia-smi"
   python -c "import importlib.metadata as m
 for p in ('vllm','torch','transformers'):
@@ -40,7 +44,7 @@ for p in ('vllm','torch','transformers'):
     except Exception: print(p, 'chưa cài')"
   echo "sha256 dữ liệu prep (so với log H2 và máy đã chạy prep):"
   sha256sum "$WORK/gold.jsonl" "$WORK/claims_input.jsonl" "$WORK/tables/G1.jsonl" 2>/dev/null \
-    || { echo "THIẾU dữ liệu prep trong $WORK (giải nén prep_ketqua.tar.gz, không chạy lại prep)"; exit 2; }
+    || { [ "$STEP" = prep ] || { echo "THIẾU dữ liệu prep trong $WORK (291 claim: giải nén prep_ketqua.tar.gz, không chạy lại prep; config mới: STEP=prep)"; exit 2; }; }
 }
 
 sciver_repo() {
@@ -64,6 +68,15 @@ run_dir() {  # thư mục lượt chạy (run_id) của một config
 
 env_info
 case "$STEP" in
+  prep)
+    if [ "$WORK" = data/processed/validation ]; then
+      echo "Không chạy prep cho $WORK: dữ liệu 291 claim đã khóa (H2, sha256). Giải nén prep_ketqua.tar.gz."; exit 2
+    fi
+    step "Chuẩn bị claim và bảng G1 (CPU) vào $WORK"
+    for s in select sources gold normalize; do python -m sciverx "$s" --config "$CFG" || exit 1; done
+    python scripts/g1_exclude_candidates.py --config "$CFG" --out "$WORK/exclude_candidates.txt" || exit 1
+    echo "Tiếp: kiểm tay bảng chưa có H2 (scripts/review_g1_tables.py --config $CFG), lập và commit eval.exclude_claims_file"
+    ;;
   check)
     require_committed_exclude
     sciver_repo
