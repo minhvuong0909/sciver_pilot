@@ -62,6 +62,11 @@ class Candidate:
 
 # ------------------------------------------------------------------ đầu ra của model
 
+# Phiên bản cách đọc câu trả lời M4. 2 (19/12/2026): bảng bỏ qua sentence_ids chép từ mẫu prompt.
+# Kết quả M4 lưu trong cache (X5) mang số này; parse_error của phiên bản cũ được chạy lại.
+ALIGN_PARSER_VERSION = 2
+
+
 class _Item(BaseModel):
     evidence_id: str
     cell_ids: list[str] = []
@@ -117,8 +122,9 @@ def _to_aligned(item: _Item, cands: dict[str, Candidate], paper_id: str) -> Alig
     cand = cands[item.evidence_id]
     kind, pid = item.evidence_id.split(":", 1)
     if cand.table is not None:
-        if item.sentence_ids:
-            raise ValueError("bảng không có sentence_ids")
+        # Mẫu JSON trong prompt align_v1 có cả "cell_ids" lẫn "sentence_ids": ["s0"], và Qwen-7B chép
+        # nguyên "sentence_ids" cho cả bảng (lượt x5i_cloud_t0 19/12: 459/485 claim parse_error vì lỗi
+        # này). Bảng không có câu nên bỏ qua sentence_ids thay vì loại cả câu trả lời; ô vẫn được kiểm.
         cells = [_cell_ref(cand.table, cid) for cid in item.cell_ids]
         return AlignedEvidence(evidence_id=item.evidence_id, type="table", cells=cells,
                                from_candidate_rank=cand.rank)

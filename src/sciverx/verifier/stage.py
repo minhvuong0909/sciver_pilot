@@ -22,6 +22,7 @@ from sciverx.data.loader import load_paper
 from sciverx.evaluation.gold_access import load_gold
 from sciverx.m1_prepare import tables_path, units_path, work_dir
 from sciverx.m3_retrieve.retrieve import PaperIndex
+from sciverx.m4_align.align import ALIGN_PARSER_VERSION
 from sciverx.oracle_assist import oracle_assist_many
 from sciverx.pipeline import run_claim
 from sciverx.schemas import ClaimInput, EvidenceUnit, OracleEvidenceLocator, TableRecord, VerifierOutput
@@ -38,6 +39,11 @@ def _tables_by_paper(cfg: dict, cond: str) -> dict[str, dict[str, TableRecord]]:
     for r in read_jsonl(tables_path(cfg, cond), TableRecord):
         out.setdefault(r.paper_id, {})[r.table_id] = r
     return out
+
+
+def _stale_parse_error(rec: dict) -> bool:
+    """parse_error do cách đọc JSON cũ của M4 (trước ALIGN_PARSER_VERSION hiện tại): chạy lại."""
+    return rec.get("align_status") == "parse_error" and rec.get("align_parser", 1) < ALIGN_PARSER_VERSION
 
 
 def note_for(rec: dict, x5: dict | None) -> str:
@@ -78,7 +84,9 @@ def build_all_inputs(cfg: dict, claims: list[ClaimInput], cond: str, llm, count:
             # nên request_hash không đổi và claim đã xong không bị chạy lại (M4 ở T=0 vẫn có thể dao động).
             if assist_cache is not None and assist_cache.exists():
                 notes_of = {r["claim_id"]: r for r in read_jsonl(assist_cache)}
-            todo = [c for c in claims if c.claim_id not in notes_of]
+            # Claim M4 trả parse_error được chạy lại (vd sau khi sửa bug đọc JSON của M4); kết quả cũ
+            # của claim khác giữ nguyên để request_hash không đổi. Bản ghi mới được nối vào cache, bản sau thắng.
+            todo = [c for c in claims if c.claim_id not in notes_of or _stale_parse_error(notes_of[c.claim_id])]
             if llm is None and todo:   # count-tokens: không có model, khối ghi chú (vài trăm token) bị bỏ qua
                 print(f"[x5] không có model: {len(todo)} claim chưa có ghi chú M4/M5, tính như G1", flush=True)
                 todo = []
@@ -87,7 +95,8 @@ def build_all_inputs(cfg: dict, claims: list[ClaimInput], cond: str, llm, count:
                 part = todo[i:i + step]
                 res = oracle_assist_many([(c, locs[c.claim_id], tables.get(c.paper_id, {})) for c in part],
                                          llm, x5, count)
-                recs = [{"claim_id": c.claim_id, "condition": cond, **a.meta(), "notes": a.notes}
+                recs = [{"claim_id": c.claim_id, "condition": cond, **a.meta(),
+                         "align_parser": ALIGN_PARSER_VERSION, "notes": a.notes}
                         for c, a in zip(part, res)]
                 if assist_cache is not None:
                     append_jsonl(assist_cache, recs)
