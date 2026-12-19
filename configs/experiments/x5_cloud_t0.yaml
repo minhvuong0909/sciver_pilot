@@ -1,0 +1,44 @@
+# X5 trên claim có bảng, máy GPU thuê, TEMPERATURE 0. Tiêu chí CHỐT 19/12/2026, trước mọi lượt chạy của
+# config này.
+# Câu hỏi: ghi sẵn các ô bảng liên quan và phép tính TỪ BẢNG (chỉ số, không so với claim, không kết luận)
+# ngay dưới bảng chữ G1 có làm verifier kiểm chứng đúng hơn không?
+#   IMG = pipeline, S-oracle, ảnh bảng (mốc; chạy lại cùng phiên máy).
+#   G1  = bảng chuẩn dạng chữ (như X1).
+#   X5  = G1 + khối ghi chú: M4 (chính Qwen2.5-VL-7B, T=0, prompt align_v1) chọn ô; M5 dựng phép tính từ ô
+#         đã chọn bằng luật cố định. Hiệu, thay đổi tương đối, tỉ số chỉ tính khi có ĐÚNG hai ô, luôn lấy lớn
+#         trừ nhỏ và ghi thay đổi tương đối theo cả hai mốc (máy tính M5 gốc lấy mốc theo thứ tự ô). Prompt
+#         SciVer (sciver_p*_text) giữ nguyên một chữ. Kết quả M4/M5: <run>/X5/x5_assist.jsonl.
+# Khác PoT: không cho model viết code, không có True/False hay kết luận trong khối ghi chú (PoT A40: 26/40
+#   claim đúng bị bác do boolean tự đặt; xem docs/VERIFICATION_LOG.md).
+# Claim: 485 claim có bảng (thư mục prep data/processed_tables, như pot_cloud_t0); danh sách loại
+#   x1_cloud_full_t0_exclude.txt (78 claim) → 407 claim.
+#
+# Chạy (sau STEP=prep của pot_cloud_t0, dùng chung thư mục prep):
+#   CFG=configs/experiments/x5_cloud_t0.yaml STEP=check  bash scripts/run_x1_cloud.sh
+#   CFG=configs/experiments/x5_cloud_t0.yaml STEP=g1     bash scripts/run_x1_cloud.sh   # IMG, G1, X5 (M4 trước X5)
+#   CFG=configs/experiments/x5_cloud_t0.yaml STEP=report bash scripts/run_x1_cloud.sh
+#
+# TIÊU CHÍ (chốt 19/12/2026):
+#   CHÍNH: dòng "X5_vs_IMG/pred_new", góc nhìn t0, 407 claim. X5 thắng khi McNemar chính xác p < 0,05 VÀ
+#     CI 95% bootstrap theo bài (1.000 lần, seed 2026) không chứa 0. Mức phát hiện khoảng 7 điểm; chênh
+#     nhỏ hơn: "chưa kết luận được".
+#   ĐIỀU KIỆN KÈM: các dòng "X5_vs_IMG/pred_new/label=Entailed" và ".../label=Refuted": X5 không được tụt
+#     CÓ Ý NGHĨA ở nhóm nào, tức CI 95% của hiệu (X5 − IMG) không nằm hẳn dưới 0.
+#   PHỤ (chỉ báo): "X5_vs_G1" (đóng góp riêng của khối ghi chú), "G1_vs_IMG" (lặp lại X1), các dòng
+#     /table_only, /table+chart, /all_claims; X5/x5_assist.jsonl: phân bố align_status, số claim có ghi chú,
+#     số phép tính.
+#   Không chỉnh prompt hay luật M5 theo kết quả của lượt này.
+base: x1_cloud_full_t0.yaml
+experiment: x5_cloud_t0
+paths: {work: data/processed_tables}
+selection: {allow_mixed: true, include_no_table: false}   # 485 claim có bảng
+verifier:
+  table_conditions: [IMG, G1, X5]
+  log_claims: all
+eval:
+  reference: IMG
+x5:
+  calculator: true          # false = chỉ liệt kê ô (đo riêng phần trỏ ô của M4)
+  max_retries: 2            # M4: gửi lại khi JSON hoặc ID sai, rồi mới ghi parse_error
+  max_align_tokens: 12000
+  chunk_size: 64            # số claim mỗi lời gọi M4; kết quả ghi sau mỗi phần

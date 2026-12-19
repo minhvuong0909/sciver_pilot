@@ -22,6 +22,7 @@ from sciverx.data.loader import load_paper
 from sciverx.evaluation.gold_access import load_gold
 from sciverx.m1_prepare import tables_path, units_path, work_dir
 from sciverx.m3_retrieve.retrieve import PaperIndex
+from sciverx.oracle_assist import oracle_assist_many
 from sciverx.pipeline import run_claim
 from sciverx.schemas import ClaimInput, EvidenceUnit, OracleEvidenceLocator, TableRecord, VerifierOutput
 from sciverx.utils.claim_list import check_locked, exclude_file_info
@@ -40,7 +41,7 @@ def _tables_by_paper(cfg: dict, cond: str) -> dict[str, dict[str, TableRecord]]:
 
 
 def build_all_inputs(cfg: dict, claims: list[ClaimInput], cond: str, llm, count: Callable[[str], int],
-                     embedder=None) -> tuple[list[BuiltInput], list]:
+                     embedder=None, assist_cache: Path | None = None) -> tuple[list[BuiltInput], list]:
     """Trả (inputs, packages). S-oracle đọc vị trí bằng chứng (không label) từ gold.jsonl."""
     vcfg = cfg["verifier"]
     setting = vcfg["setting"]
@@ -48,11 +49,41 @@ def build_all_inputs(cfg: dict, claims: list[ClaimInput], cond: str, llm, count:
     inputs, packages = [], []
     if setting == "S-oracle":
         locs = {cid: OracleEvidenceLocator.from_gold(g) for cid, g in load_gold(work_dir(cfg) / "gold.jsonl").items()}
-        tables = _tables_by_paper(cfg, cond) if cond != "IMG" else {}
+        # X5 = bảng chữ G1 + khối ghi chú M4/M5 (sciverx.oracle_assist); IMG = ảnh bảng
+        table_cond = "G1" if cond == "X5" else cond
+        tables = _tables_by_paper(cfg, table_cond) if cond != "IMG" else {}
+        x5 = (cfg.get("x5") or {}) if cond == "X5" else None
+        if x5 is not None and vcfg.get("unified", False):
+            raise ValueError("X5 giữ prompt sciver_p*: không dùng cùng verifier.unified")
+        notes_of: dict[str, dict] = {}
+        if x5 is not None:
+            # Kết quả M4/M5 được lưu lại: chạy lại sau khi engine sập dùng đúng khối ghi chú cũ,
+            # nên request_hash không đổi và claim đã xong không bị chạy lại (M4 ở T=0 vẫn có thể dao động).
+            if assist_cache is not None and assist_cache.exists():
+                notes_of = {r["claim_id"]: r for r in read_jsonl(assist_cache)}
+            todo = [c for c in claims if c.claim_id not in notes_of]
+            if llm is None and todo:   # count-tokens: không có model, khối ghi chú (vài trăm token) bị bỏ qua
+                print(f"[x5] không có model: {len(todo)} claim chưa có ghi chú M4/M5, tính như G1", flush=True)
+                todo = []
+            step = int(x5.get("chunk_size", 64))
+            for i in range(0, len(todo), step):
+                part = todo[i:i + step]
+                res = oracle_assist_many([(c, locs[c.claim_id], tables.get(c.paper_id, {})) for c in part],
+                                         llm, x5, count)
+                recs = [{"claim_id": c.claim_id, "condition": cond, **a.meta(), "notes": a.notes}
+                        for c, a in zip(part, res)]
+                if assist_cache is not None:
+                    append_jsonl(assist_cache, recs)
+                notes_of.update({r["claim_id"]: r for r in recs})
+                print(f"[x5] M4/M5 {min(i + step, len(todo))}/{len(todo)} claim", flush=True)
         for c in claims:
             paper = load_paper(root, f"papers/{c.paper_id}.json")
-            inputs.append(build_oracle(c, locs[c.claim_id], paper, cond, tables.get(c.paper_id, {}), root,
-                                       unified=vcfg.get("unified", False)))
+            rec = notes_of.get(c.claim_id)
+            b = build_oracle(c, locs[c.claim_id], paper, table_cond, tables.get(c.paper_id, {}), root,
+                             unified=vcfg.get("unified", False), notes=rec["notes"] if rec else "")
+            if rec is not None:
+                b.meta.append({k: v for k, v in rec.items() if k not in ("claim_id", "condition", "notes")})
+            inputs.append(b)
         return inputs, packages
     method = vcfg.get("method", "hybrid")
     tables = _tables_by_paper(cfg, cond)
@@ -118,7 +149,8 @@ def run_verify(cfg: dict, args, llm=None, count: Callable[[str], int] | None = N
             raise ValueError(f"--conditions {unknown} không có trong table_conditions {conds}")
         conds = [c for c in conds if c in cfg["only_conditions"]]
     for cond in conds:
-        inputs, packages = build_all_inputs(cfg, claims, cond, llm, count, embedder)
+        inputs, packages = build_all_inputs(cfg, claims, cond, llm, count, embedder,
+                                            assist_cache=run_dir / cond / "x5_assist.jsonl")
         write_jsonl(run_dir / cond / "verifier_requests.jsonl", [b.request for b in inputs])
         if packages:
             write_jsonl(run_dir / cond / "packages.jsonl", packages)
@@ -220,11 +252,12 @@ class CrashState:
 
 def append_jsonl(path: Path, records: list) -> None:
     """Ghi nối ngay sau mỗi lô (flush + fsync) để GPU ngắt giữa chừng không mất lô đã xong."""
+    import json
     import os
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8", newline="\n") as f:
         for r in records:
-            f.write(r.model_dump_json() + "\n")
+            f.write((json.dumps(r, ensure_ascii=False) if isinstance(r, dict) else r.model_dump_json()) + "\n")
         f.flush()
         os.fsync(f.fileno())
 

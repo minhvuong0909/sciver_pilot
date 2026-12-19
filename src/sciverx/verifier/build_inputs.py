@@ -43,8 +43,12 @@ def _require_locator(loc) -> OracleEvidenceLocator:
 
 
 def build_oracle(claim: ClaimInput, loc: OracleEvidenceLocator, paper: dict, table_condition: str,
-                 tables: dict[str, TableRecord], data_root: str | Path, unified: bool = False) -> BuiltInput:
-    """S-oracle. table_condition ∈ IMG | G0 | G1 | E0 | E1. Biểu đồ luôn là ảnh."""
+                 tables: dict[str, TableRecord], data_root: str | Path, unified: bool = False,
+                 notes: str = "") -> BuiltInput:
+    """S-oracle. table_condition ∈ IMG | G0 | G1 | E0 | E1. Biểu đồ luôn là ảnh.
+
+    notes (X5): khối ô bảng và phép tính do M4/M5 dựng, chèn ngay sau khối bảng chữ, trước
+    prompt gốc. Chỉ dùng với bảng dạng chữ và prompt sciver_p*; câu lệnh prompt không đổi."""
     loc = _require_locator(loc)
     root = Path(data_root)
     items = loc.visual_items
@@ -68,6 +72,10 @@ def build_oracle(claim: ClaimInput, loc: OracleEvidenceLocator, paper: dict, tab
             images.append(root / v["image_path"])
             meta.append({"item": v["item_id"], "as": "image"})
     table_block = (TEXT_TABLE_LABEL + "\n" + "\n\n".join(blocks) + "\n") if blocks else ""
+    if notes:
+        if not blocks or unified:
+            raise ValueError("notes (X5) chỉ dùng với bảng dạng chữ và prompt sciver_p*_text")
+        table_block += "\n" + notes.strip() + "\n"
     if unified:
         pid = "unified_v1"
         evidence = "\n".join(x for x in [table_block.strip(), "Captions: " + " | ".join(caps),

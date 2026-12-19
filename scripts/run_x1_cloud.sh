@@ -9,6 +9,7 @@
 #   STEP=parity bash scripts/run_x1_cloud.sh   code gốc chạy lại + IMG trên 20 claim, so theo tiêu chí parity
 #   STEP=g1     bash scripts/run_x1_cloud.sh   verify T=0, mọi table_conditions của config (291 claim: G1; full: IMG + G1)
 #   STEP=pot    bash scripts/run_x1_cloud.sh   PoT (config có mục pot, vd pot_cloud_t0.yaml)
+#   X5: CFG=configs/experiments/x5_cloud_t0.yaml rồi STEP=g1 (IMG, G1, X5 cùng lượt; M4 chạy trước X5)
 #   STEP=report bash scripts/run_x1_cloud.sh   nhập B0, so G1 với B0
 # Biến tùy chọn: CFG, PARITY_CFG, PARITY_IDS, SCIVER_DIR.
 # Chạy lại đúng lệnh sau khi bị ngắt: verify chạy tiếp từ chỗ dừng; B0 bỏ qua nếu đã có kết quả.

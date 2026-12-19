@@ -109,6 +109,20 @@ Một số bảng bằng chứng có `table_html` rỗng, mất hàng tiêu đ�
   bảng, claim no_header mà H2 ghi "Khớp" (193, 451, 489) được giữ.
 
 
+## X5: M4 + M5 trên nền S-oracle (`x5_cloud_t0.yaml`)
+
+| Điểm | SPEC / X1 | X5 | Vì sao |
+|---|---|---|---|
+| Nền bằng chứng của M4/M5 | S-align4/45 đứng trên bằng chứng do M3 tìm | Đứng trên S-oracle: ứng viên M4 là đúng các bảng bằng chứng mà code gốc đưa vào (`OracleEvidenceLocator.visual_items`), dạng chữ G1 | Dòng A (thêm khối BM25) không hơn Original (60,5 vs 61,4, p≈0,64) vì bằng chứng gốc đã có sẵn |
+| Điều kiện | — | `X5` là một điều kiện verifier riêng (bảng chữ G1 + khối ghi chú), chạy cùng lượt với IMG và G1 | So X5 với G1 tách đúng phần đóng góp của khối ghi chú; so với IMG theo tiêu chí chung |
+| Prompt | S-align dùng `unified_v1` / `unified_v1_numeric` | Giữ 4 prompt SciVer (`sciver_p*_text`), câu lệnh không đổi một chữ (test `test_prompt_instruction_unchanged_only_evidence_differs`) | Chỉ khác G1 ở phần bằng chứng |
+| Vị trí kết quả M4/M5 | Khối "Numeric checks to consider" trong prompt `unified_v1_numeric` | Khối `Relevant table cells:` / `Computed from the table values above:` ngay dưới khối bảng chữ, trước prompt gốc | Như trên |
+| Máy tính M5 | `computed` lấy mốc theo thứ tự ô: `v1 − v0`, `(v1 − v0) / v0` | Hiệu, thay đổi tương đối, tỉ số chỉ tính khi có ĐÚNG hai ô; luôn lấy lớn trừ nhỏ; thay đổi tương đối ghi theo cả hai mốc. Trung bình, tổng giữ máy tính M5. Thêm giá trị lớn nhất / nhỏ nhất của cột khi tập so sánh đầy đủ | Thứ tự ô do M4 trả về, không theo claim; tránh sai mốc hoặc sai dấu (lỗi kiểu claim 18, 672 ở PoT) |
+| Nội dung khối ghi chú | — | Chỉ giá trị lấy từ bảng và phép tính trên chúng; không chép số hay câu của claim, không so với claim, không nói bên nào "tốt hơn", không kết luận | Không đưa đáp án vào đầu vào; tránh boolean tự đặt như ở PoT |
+| Gọi M4 | `align_claim` từng claim | `align_claims`: mọi claim của một phần (`x5.chunk_size`) trong một lời gọi, lượt sau chỉ gửi lại claim lỗi; `align_claim` giữ nguyên hành vi | Tiết kiệm thời gian GPU |
+| Chạy lại sau khi sập | — | Kết quả M4/M5 lưu ở `<run>/X5/x5_assist.jsonl` sau mỗi phần và được dùng lại, nên `request_hash` không đổi | M4 ở T=0 vẫn có thể dao động giữa các lần chạy (chẩn đoán parity 09/12/2026) |
+| Đếm token (`count-tokens`) | — | Không có model nên không chạy M4: X5 được đếm như G1 (khối ghi chú vài trăm token) | `count-tokens` chạy trước khi nạp model |
+
 ## Tiêu chí parity X1 (bước 4b), sửa sau khi chạy
 
 Kế hoạch ban đầu: IMG của pipeline ở T=0 phải trùng kết luận với Original T=0 (Table 4) ở ≥ 95% claim, vì cho rằng T=0 gần như tất định. Giả định này sai trên máy Khoa (vLLM 0.10.2, bf16, `cpu_offload_gb` 7).
