@@ -54,8 +54,8 @@ def make_subset(rows: list[dict], claim_ids: list[str], split: str, data_root: s
 
 
 def run_subset(cfg: dict, args) -> int:
-    from sciverx.verifier.stage import filter_claims
-    claims = filter_claims(read_jsonl(work_dir(cfg) / "claims_input.jsonl", ClaimInput), cfg)
+    from sciverx.verifier.stage import filter_claims, filter_evidence_kinds
+    claims = filter_evidence_kinds(filter_claims(read_jsonl(work_dir(cfg) / "claims_input.jsonl", ClaimInput), cfg), cfg)
     root = cfg["paths"]["data_root"]
     subset = make_subset(load_split(root, cfg["split"]), [c.claim_id for c in claims], cfg["split"], root)
     missing = [q["claim_id"] for q in subset
@@ -113,7 +113,7 @@ def run_import(cfg: dict, args) -> int:
       (~/capstone-sciver/outputs/.../Qwen2.5-VL-7B-Instruct.json). Khi đó ghi `b0.temperature`
       đúng với lượt chạy đó. Chỉ giữ các claim của lượt chạy này (291 claim bảng, --claims…)."""
     from sciverx.evaluation.report import run_dir_of
-    from sciverx.verifier.stage import filter_claims
+    from sciverx.verifier.stage import filter_claims, filter_evidence_kinds
     rd = run_dir_of(cfg)
     bcfg = cfg.get("b0", {})
     model = cfg.get("verifier", {}).get("model", B0_MODEL)
@@ -122,7 +122,7 @@ def run_import(cfg: dict, args) -> int:
         print(f"[b0-import] chưa có file kết quả: {raw_path}")
         return 2
     raw = json.loads(raw_path.read_text(encoding="utf-8"))
-    claims = filter_claims(read_jsonl(work_dir(cfg) / "claims_input.jsonl", ClaimInput), cfg)
+    claims = filter_evidence_kinds(filter_claims(read_jsonl(work_dir(cfg) / "claims_input.jsonl", ClaimInput), cfg), cfg)
     want = {c.claim_id for c in claims}
     by_id = {raw_claim_id(q, cfg["split"]): q for q in raw}
     wrong = [c.claim_id for c in claims if c.claim_id in by_id and by_id[c.claim_id].get("claim") != c.text]

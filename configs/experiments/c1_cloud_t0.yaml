@@ -1,0 +1,45 @@
+# C1 trên 515 claim CHỈ CÓ BIỂU ĐỒ (validation), máy GPU thuê, TEMPERATURE 0. Tiêu chí CHỐT trước mọi lượt chạy
+# của config này (mốc chốt = thời điểm merge PR thêm file này; không sửa tiêu chí sau khi đã chạy).
+# Câu hỏi: model vẫn nhìn ẢNH biểu đồ như IMG, chỉ thêm khối "số liệu đọc từ biểu đồ" (bảng Markdown do chính
+# Qwen2.5-VL-7B đọc từ ảnh, T=0, KHÔNG thấy claim) ngay trước prompt gốc. Khối này có làm verifier đúng hơn IMG không?
+# Vì sao (xem docs/VERIFICATION_LOG.md, docs/DEVIATIONS.md):
+#   - 709/1.000 claim val có biểu đồ; nhóm chỉ biểu đồ ~55% (X1 17/12), bảng + biểu đồ 56,7–58,8%, thấp hơn nhiều
+#     so với chỉ bảng (~73–74%). Chưa điều kiện nào của pipeline đụng tới biểu đồ.
+#   - Ba hướng trên bảng (G1, PoT, X5/X5I) không thắng ảnh; X5I (ảnh + ghi chú) là dạng ít thiệt nhất → C1 áp cùng
+#     cách cho biểu đồ.
+#   - Cơ sở: DePlot (arXiv 2212.10505, Findings ACL 2023) đổi biểu đồ thành bảng rồi để LLM suy luận;
+#     ChartCheck (arXiv 2311.07453, Findings ACL 2024) kiểm chứng claim trên biểu đồ bằng cả hai cách.
+#   IMG = pipeline, S-oracle, ảnh như code gốc (mốc; chạy lại cùng phiên máy).
+#   C1  = request IMG + khối số liệu biểu đồ. Đọc biểu đồ hỏng (không ra bảng có số, hoặc bị cắt) → không chèn gì,
+#         request giống hệt IMG và chép câu trả lời IMG (reuse_identical). Prompt SciVer (sciver_p*) giữ nguyên.
+# Claim: prep data/processed_full (x1_cloud_full_t0, 1.000 claim), lọc selection.evidence_kinds = [chart_only].
+#   B0 nhập từ file A40 1.000 claim (như x1_cloud_full_t0), chỉ lấy đúng các claim này.
+#
+# Chạy (dùng prep có sẵn trên volume, KHÔNG chạy lại prep):
+#   CFG=configs/experiments/c1_cloud_t0.yaml STEP=check  bash scripts/run_x1_cloud.sh
+#   CFG=configs/experiments/c1_cloud_t0.yaml STEP=g1     bash scripts/run_x1_cloud.sh   # IMG, rồi đọc biểu đồ + C1
+#   CFG=configs/experiments/c1_cloud_t0.yaml STEP=report bash scripts/run_x1_cloud.sh
+#
+# TIÊU CHÍ:
+#   CHÍNH: dòng "C1_vs_IMG/pred_new", góc nhìn t0, các claim chỉ có biểu đồ (trừ danh sách loại kế thừa, nếu có
+#     claim nào thuộc nhóm này). C1 thắng khi McNemar chính xác p < 0,05 VÀ CI 95% bootstrap theo bài
+#     (1.000 lần, seed 2026) không chứa 0. Chênh nhỏ hơn: "chưa kết luận được".
+#   ĐIỀU KIỆN KÈM: "C1_vs_IMG/pred_new/label=Entailed" và ".../label=Refuted": C1 không được tụt CÓ Ý NGHĨA ở
+#     nhóm nào, tức CI 95% của hiệu (C1 − IMG) không nằm hẳn dưới 0.
+#   PHỤ (chỉ báo): "B0_vs_IMG" (pipeline bám code gốc); phân bố trạng thái đọc biểu đồ (<run>/C1/chart_assist.jsonl),
+#     số claim có khối số liệu, số câu trả lời chép từ IMG; kiểm tay 30 biểu đồ ngẫu nhiên (seed 2026) xem bảng
+#     đọc ra có khớp ảnh không (ghi rõ nếu do AI kiểm).
+#   Không chỉnh prompt đọc biểu đồ, max_rows hay cách đặt khối theo kết quả của lượt này.
+base: x1_cloud_full_t0.yaml
+experiment: c1_cloud_t0
+selection: {allow_mixed: true, include_no_table: true, evidence_kinds: [chart_only]}
+verifier:
+  table_conditions: [IMG, C1]          # IMG phải chạy trước C1 (chép câu trả lời khi request giống hệt)
+  reuse_identical: {C1: IMG}
+  log_claims: all
+eval:
+  reference: IMG
+c1:
+  max_chart_tokens: 1536
+  max_rows: 40
+  chunk_size: 64

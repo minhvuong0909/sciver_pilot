@@ -34,6 +34,7 @@ from sciverx.schemas import (AlignedEvidence, CellRef, ClaimInput, NumericCheck,
 
 CELLS_LABEL = "Relevant table cells:"
 COMPUTED_LABEL = "Computed from the table values above:"
+NOTES_VERSION = 2   # 2: bỏ ô rỗng, ô không tiêu đề, phép tính trên 1 ô (19/12/2026)
 
 
 @dataclass
@@ -47,7 +48,7 @@ class AssistResult:
     errors: list[str] = field(default_factory=list)
 
     def meta(self) -> dict:
-        return {"assist": "x5", "align_status": self.align_status, "n_cells": self.n_cells,
+        return {"assist": "x5", "notes_version": NOTES_VERSION, "align_status": self.align_status, "n_cells": self.n_cells,
                 "n_checks": self.n_checks, "n_computed": self.n_computed, "errors": self.errors[:3]}
 
 
@@ -61,16 +62,24 @@ def oracle_candidates(loc: OracleEvidenceLocator, tables: dict[str, TableRecord]
     return out
 
 
+def _headers(row: str | None, col: str | None) -> str:
+    """Tên ô từ tiêu đề dòng và cột; bỏ phần rỗng (không in "C /  = …")."""
+    return " / ".join(h.strip() for h in (row or "", col or "") if h and h.strip())
+
+
 def _cell_lines(evidence: list[AlignedEvidence]) -> list[str]:
+    """Một dòng cho mỗi ô M4 chọn. Bỏ ô rỗng (không có giá trị) và ô không có cả tiêu đề dòng lẫn cột:
+    các dòng đó không cho model thêm thông tin, chỉ gây nhiễu (lượt X5I 19/12: 70/413 claim có dòng như vậy)."""
     lines, seen = [], set()
     for e in evidence:
         pid = e.evidence_id.split(":", 1)[1]
         for c in e.cells:
             key = (c.table_record_id, c.cell_id)
-            if key in seen:
+            value, name = (c.text_norm or c.text_raw or "").strip(), _headers(c.row_header, c.col_header)
+            if key in seen or not value or not name:
                 continue
             seen.add(key)
-            lines.append(f"- Table {pid}: {c.row_header} / {c.col_header} = {c.text_norm or c.text_raw}")
+            lines.append(f"- Table {pid}: {name} = {value}")
     return lines
 
 
@@ -93,15 +102,17 @@ def _places(ops: list[Operand]) -> int:
 
 def _label(op: Operand) -> str:
     ref = op.ref
-    return f"{ref.row_header} / {ref.col_header}" if isinstance(ref, CellRef) else op.value_text
+    return (_headers(ref.row_header, ref.col_header) or op.value_text) if isinstance(ref, CellRef) else op.value_text
 
 
 _PAIR_RELATIONS = ("percentage_point_diff", "relative_change", "comparison", "ratio_multiple")
 
 
 def _calc_line(c: NumericCheck) -> str | None:
-    """Phép không phụ thuộc thứ tự ô (trung bình, tổng) của máy tính M5, làm tròn cho dễ đọc."""
+    """Phép không phụ thuộc thứ tự ô (trung bình, tổng) của máy tính M5, làm tròn cho dễ đọc; cần ≥ 2 ô."""
     if not c.computed or c.relation in _PAIR_RELATIONS:
+        return None
+    if len(c.evidence_operands) < 2:   # "mean of 1 values = x" chỉ lặp lại giá trị ô
         return None
     val = _fmt(Decimal(c.computed["value"]), _places(c.evidence_operands))
     return f"- {c.computed['formula']} = {val}"

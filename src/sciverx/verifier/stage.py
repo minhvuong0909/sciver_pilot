@@ -18,8 +18,10 @@ from collections import Counter
 from pathlib import Path
 from typing import Callable
 
+from sciverx.chart_assist import CHART_PROMPT_VERSION, extract_charts, render_chart_notes
 from sciverx.data.loader import load_paper
 from sciverx.evaluation.gold_access import load_gold
+from sciverx.evaluation.retrieval_metrics import evidence_kind
 from sciverx.m1_prepare import tables_path, units_path, work_dir
 from sciverx.m3_retrieve.retrieve import PaperIndex
 from sciverx.m4_align.align import ALIGN_PARSER_VERSION
@@ -58,12 +60,66 @@ def note_for(rec: dict, x5: dict | None) -> str:
 
 
 def assist_cache_path(run_dir: Path, cond: str) -> Path:
-    """X5 và X5I dùng chung một file kết quả M4/M5 (M4 chạy một lần cho cả hai)."""
+    """X5 và X5I dùng chung một file kết quả M4/M5 (M4 chạy một lần cho cả hai); C1 lưu bảng đọc từ biểu đồ."""
+    if cond == "C1":
+        return run_dir / "C1" / "chart_assist.jsonl"
     return run_dir / ("X5" if cond in ("X5", "X5I") else cond) / "x5_assist.jsonl"
 
 
+def chart_notes_for_claims(cfg: dict, claims: list[ClaimInput], locs: dict, llm, cache: Path | None,
+                           load_image: Callable) -> dict[str, str]:
+    """C1: đọc mỗi ẢNH biểu đồ một lần (không thấy claim), lưu vào cache theo đường dẫn ảnh, rồi dựng
+    khối ghi chú cho từng claim từ các biểu đồ của nó. Ảnh đã đọc (cùng CHART_PROMPT_VERSION) không đọc lại."""
+    c1 = cfg.get("c1") or {}
+    root = Path(cfg["paths"]["data_root"])
+    done: dict[str, dict] = {}
+    if cache is not None and cache.exists():
+        done = {r["image_path"]: r for r in read_jsonl(cache) if r.get("chart_prompt") == CHART_PROMPT_VERSION}
+    todo, seen = [], set()
+    for c in claims:
+        paper = None
+        for v in locs[c.claim_id].visual_items:
+            key = v["image_path"]
+            if v["item_type"] == "table" or key in done or key in seen:
+                continue
+            paper = paper or load_paper(root, f"papers/{c.paper_id}.json")
+            cap = paper.get("image_paths", {}).get(v["item_id"], {}).get("caption", "")
+            todo.append((key, str(root / key), cap))
+            seen.add(key)
+    if todo and llm is None:   # count-tokens: không có model, không có số liệu biểu đồ
+        print(f"[c1] không có model: {len(todo)} ảnh biểu đồ chưa đọc, tính như IMG", flush=True)
+        todo = []
+    step = int(c1.get("chunk_size", 64))
+    for i in range(0, len(todo), step):
+        recs = [t.record() for t in extract_charts(todo[i:i + step], llm, c1, load_image)]
+        if cache is not None:
+            append_jsonl(cache, recs)
+        done.update({r["image_path"]: r for r in recs})
+        print(f"[c1] đọc biểu đồ {min(i + step, len(todo))}/{len(todo)} ảnh", flush=True)
+    out = {}
+    for c in claims:
+        items = locs[c.claim_id].visual_items
+        tabs = [(k, (done.get(v["image_path"]) or {}).get("table", "")) for k, v in enumerate(items, 1)
+                if v["item_type"] != "table"]
+        out[c.claim_id] = render_chart_notes(tabs)
+    return out
+
+
+def filter_evidence_kinds(claims: list[ClaimInput], cfg: dict) -> list[ClaimInput]:
+    """selection.evidence_kinds (vd [chart_only]): chỉ giữ claim thuộc các nhóm bằng chứng đã chọn.
+    Đọc vị trí bằng chứng (không label) từ gold.jsonl, như S-oracle."""
+    kinds = (cfg.get("selection") or {}).get("evidence_kinds")
+    if not kinds:
+        return claims
+    golds = load_gold(work_dir(cfg) / "gold.jsonl")
+    keep = [c for c in claims if evidence_kind(golds[c.claim_id]) in set(kinds)]
+    print(f"[verify] selection.evidence_kinds={list(kinds)}: {len(keep)}/{len(claims)} claim", flush=True)
+    return keep
+
+
 def build_all_inputs(cfg: dict, claims: list[ClaimInput], cond: str, llm, count: Callable[[str], int],
-                     embedder=None, assist_cache: Path | None = None) -> tuple[list[BuiltInput], list]:
+                     embedder=None, assist_cache: Path | None = None,
+                     load_image: Callable = preprocess_image) -> tuple[list[BuiltInput], list]:
     """Trả (inputs, packages). S-oracle đọc vị trí bằng chứng (không label) từ gold.jsonl."""
     vcfg = cfg["verifier"]
     setting = vcfg["setting"]
@@ -73,8 +129,8 @@ def build_all_inputs(cfg: dict, claims: list[ClaimInput], cond: str, llm, count:
         locs = {cid: OracleEvidenceLocator.from_gold(g) for cid, g in load_gold(work_dir(cfg) / "gold.jsonl").items()}
         # X5 = bảng chữ G1 + khối ghi chú M4/M5 (sciverx.oracle_assist); X5I = ảnh bảng (như IMG) + cùng
         # khối ghi chú; IMG = ảnh bảng. M4 luôn chọn ô trên bảng chữ G1 (X5 và X5I dùng chung kết quả).
-        table_cond = {"X5": "G1", "X5I": "IMG"}.get(cond, cond)
-        tables = _tables_by_paper(cfg, "G1" if cond in ("X5", "X5I") else cond) if cond != "IMG" else {}
+        table_cond = {"X5": "G1", "X5I": "IMG", "C1": "IMG"}.get(cond, cond)
+        tables = _tables_by_paper(cfg, "G1" if cond in ("X5", "X5I") else cond) if cond not in ("IMG", "C1") else {}
         x5 = (cfg.get("x5") or {}) if cond in ("X5", "X5I") else None
         if x5 is not None and vcfg.get("unified", False):
             raise ValueError("X5/X5I giữ prompt sciver_p*: không dùng cùng verifier.unified")
@@ -102,11 +158,13 @@ def build_all_inputs(cfg: dict, claims: list[ClaimInput], cond: str, llm, count:
                     append_jsonl(assist_cache, recs)
                 notes_of.update({r["claim_id"]: r for r in recs})
                 print(f"[x5] M4/M5 {min(i + step, len(todo))}/{len(todo)} claim", flush=True)
+        chart_notes = (chart_notes_for_claims(cfg, claims, locs, llm, assist_cache, load_image)
+                       if cond == "C1" else {})
         text_bold = bool(vcfg.get("text_bold", False))
         for c in claims:
             paper = load_paper(root, f"papers/{c.paper_id}.json")
             rec = notes_of.get(c.claim_id)
-            notes = note_for(rec, x5) if rec is not None else ""
+            notes = note_for(rec, x5) if rec is not None else chart_notes.get(c.claim_id, "")
             b = build_oracle(c, locs[c.claim_id], paper, table_cond, tables.get(c.paper_id, {}), root,
                              unified=vcfg.get("unified", False), notes=notes, text_bold=text_bold)
             if rec is not None:
@@ -139,7 +197,7 @@ def build_all_inputs(cfg: dict, claims: list[ClaimInput], cond: str, llm, count:
 def run_verify(cfg: dict, args, llm=None, count: Callable[[str], int] | None = None, embedder=None,
                load_image=preprocess_image) -> int:
     vcfg = cfg["verifier"]
-    claims = filter_claims(read_jsonl(work_dir(cfg) / "claims_input.jsonl", ClaimInput), cfg)
+    claims = filter_evidence_kinds(filter_claims(read_jsonl(work_dir(cfg) / "claims_input.jsonl", ClaimInput), cfg), cfg)
     # Danh sách loại chốt trước: kiểm TRƯỚC khi nạp model; sha256 khóa vào manifest khi mở lượt chạy
     try:
         excl_info = exclude_file_info(cfg)
@@ -179,7 +237,7 @@ def run_verify(cfg: dict, args, llm=None, count: Callable[[str], int] | None = N
         conds = [c for c in conds if c in cfg["only_conditions"]]
     for cond in conds:
         inputs, packages = build_all_inputs(cfg, claims, cond, llm, count, embedder,
-                                            assist_cache=assist_cache_path(run_dir, cond))
+                                            assist_cache=assist_cache_path(run_dir, cond), load_image=load_image)
         write_jsonl(run_dir / cond / "verifier_requests.jsonl", [b.request for b in inputs])
         if packages:
             write_jsonl(run_dir / cond / "packages.jsonl", packages)

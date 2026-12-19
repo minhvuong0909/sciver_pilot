@@ -90,8 +90,8 @@ def run(cfg: dict, args, count: Callable[[str], int] | None = None, embedder=Non
     if vcfg["setting"] not in ("S-oracle", "S-retr"):
         print("count-tokens chỉ hỗ trợ S-oracle và S-retr (S-align cần M4 trên GPU)")
         return 2
-    from sciverx.verifier.stage import filter_claims
-    claims = filter_claims(read_jsonl(work_dir(cfg) / "claims_input.jsonl", ClaimInput), cfg)
+    from sciverx.verifier.stage import filter_claims, filter_evidence_kinds
+    claims = filter_evidence_kinds(filter_claims(read_jsonl(work_dir(cfg) / "claims_input.jsonl", ClaimInput), cfg), cfg)
     if count is None:  # pragma: no cover - cần transformers
         from sciverx.m3_retrieve.stage import qwen_token_counter
         count = qwen_token_counter(vcfg["model"])
