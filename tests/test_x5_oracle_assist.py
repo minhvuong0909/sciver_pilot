@@ -167,7 +167,7 @@ def test_stage_x5_end_to_end_and_reuses_assist_cache(mini_sciver, tmp_path):
     n_align = sum("Reply with JSON only" in q.prompt for q in llm.requests)
     assert n_align >= len(reqs)                                         # có thể có lượt thử lại của M4
 
-    # Chạy lại cùng run_id: M4 không gọi lại, request_hash giữ nguyên nên không sinh lại
+    # Chạy lại cùng run_id: không gọi model nữa (kết quả M4 đã lưu, kể cả parse_error của cách đọc hiện tại)
     llm2 = ScriptedLLM(responder=_responder)
     assert fn(cfg, argparse.Namespace(), llm=llm2, count=wc, load_image=lambda p: b"") == 0
     assert llm2.requests == []

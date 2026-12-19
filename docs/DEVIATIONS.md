@@ -143,3 +143,9 @@ Kế hoạch ban đầu: IMG của pipeline ở T=0 phải trùng kết luận v
 | `x5.only_matched` | Ghi chú cả khi M4 trả partial / ambiguous | `true`: chỉ chèn khi M4 trả "matched"; mặc định `false` (X5 cũ không đổi) | PoT A40: kết quả tính sai làm hỏng claim đúng |
 | `verifier.reuse_identical` | Chỉ PoT chép câu trả lời IMG | Điều kiện bất kỳ chép câu trả lời của điều kiện nền khi request giống hệt (`reused_from` = tên nền); cấu hình `{X5I: IMG, X5: G1}` | Ở T=0 sinh lại chỉ thêm nhiễu (khoảng 16% claim tự đổi kết luận) |
 | `verifier.text_bold` | Bảng chữ bỏ dấu in đậm (`include_bold=False`, để G và E công bằng) | `true`: ô đậm của bảng chữ (G1, X5) ghi `**giá trị**`; mặc định `false` | Ảnh bảng cho model thấy chữ đậm (thường là kết quả tốt nhất); so bảng chữ với ảnh thì bỏ dấu này là thiệt cho bảng chữ. Docling không có thông tin đậm (E*) nên không áp dụng cho so G với E |
+
+## M4: bảng bỏ qua `sentence_ids` (sửa sau lượt `x5i_cloud_t0` 19/12/2026)
+
+- Lượt `20261219_x5i_cloud_t0_validation_c630eadb`: M4 trả `parse_error` ở 459/485 claim, 1.351 lỗi "bảng không có sentence_ids". Mẫu JSON trong prompt `align_v1` có cả `"cell_ids"` lẫn `"sentence_ids": ["s0"]`; Qwen-7B chép nguyên cho cả bảng, và cách đọc cũ loại cả câu trả lời. Chỉ 20 claim có ghi chú, nên X5 ≈ G1 và X5I ≈ IMG trong lượt đó không nói gì về khối ghi chú.
+- Sửa: với bảng, `sentence_ids` bị bỏ qua (ô vẫn được kiểm như cũ). Prompt M4 không đổi. `ALIGN_PARSER_VERSION = 2` được ghi vào cache `x5_assist.jsonl`; khi chạy lại cùng config, claim `parse_error` của bản cũ được gửi lại M4 một lần, claim khác giữ nguyên.
+- Đây là sửa lỗi đọc đầu ra, phát hiện sau khi thấy kết quả lượt đó; tiêu chí trong `x5i_cloud_t0.yaml` giữ nguyên. Báo cáo phải ghi lượt chạy lại dùng lại IMG/G1 của phiên 19/12 và M4/X5/X5I sinh ở phiên sau.

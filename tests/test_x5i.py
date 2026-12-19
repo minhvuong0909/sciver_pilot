@@ -122,7 +122,14 @@ def test_stage_x5i_shares_m4_and_copies_img_when_no_notes(mini_sciver, tmp_path)
         else:
             assert r.request_hash == img[cid].request_hash and outs[cid].reused_from == "IMG"
     assert any(CELLS_LABEL in r.text for r in x5i.values()), "phải có ít nhất một claim có ghi chú"
-    # Chạy lại: không gọi model nữa
+    # Chạy lại cùng run_id: không gọi model nữa (kết quả M4 đã lưu, kể cả parse_error của cách đọc hiện tại)
     llm2 = ScriptedLLM(responder=_responder)
     assert fn(cfg, argparse.Namespace(), llm=llm2, count=wc, load_image=lambda p: b"") == 0
     assert llm2.requests == []
+
+
+def test_old_parse_errors_are_rerun_once():
+    from sciverx.verifier.stage import _stale_parse_error
+    assert _stale_parse_error({"align_status": "parse_error"})                      # cache trước bản sửa
+    assert not _stale_parse_error({"align_status": "parse_error", "align_parser": 2})
+    assert not _stale_parse_error({"align_status": "matched"})

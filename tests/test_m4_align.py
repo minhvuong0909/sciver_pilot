@@ -74,3 +74,12 @@ def test_matched_without_evidence_is_invalid():
 def test_fit_candidates_drops_by_rank_and_logs():
     kept, dropped = fit_candidates(CANDS, max_tokens=25, count=lambda t: len(t.split()))
     assert [c.evidence_id for c in kept] == ["table:1"] and dropped == ["section:4.1"]
+
+
+def test_table_item_with_copied_sentence_ids_is_accepted():
+    # Qwen-7B chép nguyên mẫu JSON của prompt ("sentence_ids": ["s0"]) cho cả bảng (lượt x5i 19/12)
+    llm = ScriptedLLM(script=[_ans(evidence=[
+        {"evidence_id": "table:1", "cell_ids": ["r2c1", "r1c1"], "sentence_ids": ["s0"], "reason": "x"}])])
+    r = align_claim(CLAIM, CANDS[:1], llm, max_retries=0)
+    assert r.status == "matched" and r.attempts == 1 and r.errors == []
+    assert [c.text_raw for c in r.evidence[0].cells] == ["92.4", "90.9"] and r.evidence[0].spans == []
