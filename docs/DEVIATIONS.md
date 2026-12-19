@@ -122,3 +122,15 @@ Một số bảng bằng chứng có `table_html` rỗng, mất hàng tiêu đ�
 | Gọi M4 | `align_claim` từng claim | `align_claims`: mọi claim của một phần (`x5.chunk_size`) trong một lời gọi, lượt sau chỉ gửi lại claim lỗi; `align_claim` giữ nguyên hành vi | Tiết kiệm thời gian GPU |
 | Chạy lại sau khi sập | — | Kết quả M4/M5 lưu ở `<run>/X5/x5_assist.jsonl` sau mỗi phần và được dùng lại, nên `request_hash` không đổi | M4 ở T=0 vẫn có thể dao động giữa các lần chạy (chẩn đoán parity 09/12/2026) |
 | Đếm token (`count-tokens`) | — | Không có model nên không chạy M4: X5 được đếm như G1 (khối ghi chú vài trăm token) | `count-tokens` chạy trước khi nạp model |
+
+## Tiêu chí parity X1 (bước 4b), sửa sau khi chạy
+
+Kế hoạch ban đầu: IMG của pipeline ở T=0 phải trùng kết luận với Original T=0 (Table 4) ở ≥ 95% claim, vì cho rằng T=0 gần như tất định. Giả định này sai trên máy Khoa (vLLM 0.10.2, bf16, `cpu_offload_gb` 7).
+
+- Lượt parity 20 claim (`configs/experiments/x1_khoa_t0_parity_ids.txt`, code `509f52f`): IMG trùng Table 4 ở 15/20, dưới ngưỡng.
+- Khoa chạy lại chính code SciVer gốc (`run_full.py`, tham số Table 4, T=0) trên cùng 20 claim (repo của Khoa, commit `bb6a05f`, `results/x1_parity_diag/`): trùng Table 4 ở 17/20; không câu trả lời nào giống hệt từng ký tự; ba claim lệch là 104, 658, 683. Nghi do thành phần lô khác (Table 4 chạy lô 50 trên 1.000 claim, lần chạy lại một lô 20), chưa tách riêng yếu tố này.
+- Vì code gốc tự nó không đạt 0,95, ngưỡng này bị bỏ. Tiêu chí mới (đầu `configs/experiments/x1_khoa_t0_parity.yaml`): (1) prompt chữ và ảnh trùng code gốc ở mọi claim (đã đạt 291/291); (2) không sập, không câu trả lời rỗng; (3) McNemar chính xác trên từng claim giữa "IMG lệch Table 4" và "lần chạy lại lệch Table 4", đạt khi p ≥ 0,05.
+- Tiêu chí được đổi SAU khi thấy kết quả. Chọn phép so đối xứng (IMG lệch so với code gốc tự lệch, cùng mốc Table 4), không chọn "agree(IMG, lần chạy lại) ≥ agree(Table 4, lần chạy lại)" dù cách sau cũng đạt (18/20 ≥ 17/20), vì cách sau chọn mốc so có lợi cho pipeline.
+- Kết quả theo README của Khoa: IMG lệch Table 4 ở 5 claim, gồm cả 3 claim của lần chạy lại, nên cặp lệch là 2 và 0, McNemar p = 0,5 → đạt. Chưa đối chiếu được từng claim của IMG vì thư mục run `20261209_x1_khoa_t0_parity_validation_2ee0064b` chưa được gửi; cần kiểm lại khi nhận.
+- Hạn chế: n = 20 (khoảng tin cậy 95% của 17/20 là khoảng 62–97%), 15/20 claim là claim ảnh lớn nhất. Phép kiểm ở mức model chỉ bắt được lỗi thô; bằng chứng chính là đầu vào trùng code gốc.
+- Hệ quả cho X1: ở T=0 vẫn có nhiễu giữa các lần chạy (ước lượng thô khoảng 15% claim đổi kết luận). McNemar G1 so với Original vẫn hợp lệ vì nhiễu đổi theo cả hai chiều, nhưng kém nhạy hơn; "chưa kết luận được" có khả năng cao hơn.
