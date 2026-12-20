@@ -1,0 +1,47 @@
+# BƯỚC 5: pipeline cuối X5IC trên ĐỦ 1.000 claim validation, máy GPU thuê, TEMPERATURE 0. Tiêu chí CHỐT trước mọi lượt
+# chạy của config này (mốc chốt = thời điểm merge PR thêm file này; không sửa tiêu chí sau khi đã chạy).
+# Câu hỏi: so với code SciVer gốc (B0, như paper báo cáo trên val), pipeline cuối có đúng hơn không?
+#   X5IC = request IMG (ảnh bảng và biểu đồ giữ nguyên, prompt sciver_p* không đổi một chữ) + tối đa hai khối đặt trước:
+#     - ghi chú bảng của X5I (ô M4 chọn trên bảng chữ G1 + phép tính M5, bản ghi chú 2, chỉ khi M4 "matched");
+#     - số liệu đọc từ biểu đồ của C1 (Qwen đọc từng ảnh biểu đồ ra bảng, không thấy claim).
+#   Claim không có khối nào → request giống hệt IMG, chép câu trả lời IMG.
+# Vì sao (docs/VERIFICATION_LOG.md, docs/DEVIATIONS.md):
+#   - C1 (c1_cloud_t0, 19/12) trên 515 claim chỉ biểu đồ: C1 60,2 vs IMG 54,6 (+5,6, CI [0,9; 10,4], p 0,024), nhưng
+#     Entailed −8,3 (CI nằm dưới 0) và Refuted +20,4. Không chỉnh C1 theo kết quả đó (tránh dò trên val).
+#   - X5I (x5i_cloud_t0 chạy lại, 19/12) trên 407 claim có bảng: −0,7 vs IMG (p 0,85). Giữ vì không hại tổng.
+#   - VOTE3 (bỏ phiếu) trượt kiểm xác nhận trên 185 claim bảng + biểu đồ: không dùng.
+# B0 = file A40 1.000 claim (outputs/b0_cloud/full_t0_run1), cùng loại máy; IMG chạy lại cùng phiên (mốc pipeline).
+#
+# Chạy (prep data/processed_full có sẵn trên volume; KHÔNG chạy lại prep):
+#   CFG=configs/experiments/final_cloud_t0.yaml STEP=check  bash scripts/run_x1_cloud.sh
+#   CFG=configs/experiments/final_cloud_t0.yaml STEP=g1     bash scripts/run_x1_cloud.sh   # IMG, M4, đọc biểu đồ, X5IC
+#   CFG=configs/experiments/final_cloud_t0.yaml STEP=report bash scripts/run_x1_cloud.sh
+#
+# TIÊU CHÍ:
+#   CHÍNH: dòng "X5IC_vs_B0/pred_new", góc nhìn t0, 1.000 claim trừ 78 claim của x1_cloud_full_t0_exclude.txt (922).
+#     X5IC thắng khi McNemar chính xác p < 0,05 VÀ CI 95% bootstrap theo bài (1.000 lần, seed 2026) không chứa 0.
+#     Chênh nhỏ hơn: "chưa kết luận được".
+#   ĐIỀU KIỆN KÈM: "X5IC_vs_B0/pred_new/label=Entailed" và ".../label=Refuted": báo kết quả. Nếu CI của một nhãn nằm hẳn
+#     dưới 0 thì ghi rõ "thắng tổng nhưng đánh đổi ở nhãn …", không gọi là cải thiện toàn diện.
+#   PHỤ (chỉ báo): "X5IC_vs_IMG" (phần đóng góp của hai khối ghi chú), "IMG_vs_B0" (pipeline bám code gốc), từng nhóm
+#     bằng chứng (table_only, table+chart, chart_only), dòng /all_claims, pred_old (cách chấm của paper).
+#   Không chỉnh prompt, luật M5, only_matched, prompt đọc biểu đồ theo kết quả của lượt này. Số cuối cho paper lấy từ
+#   tập test (chạy một lần) chỉ khi tiêu chí chính đạt.
+base: x1_cloud_full_t0.yaml
+experiment: final_cloud_t0
+verifier:
+  table_conditions: [IMG, X5IC]        # IMG phải chạy trước X5IC (chép câu trả lời khi request giống hệt)
+  reuse_identical: {X5IC: IMG}
+  log_claims: all
+eval:
+  reference: B0
+x5:
+  calculator: true
+  only_matched: true
+  max_retries: 2
+  max_align_tokens: 12000
+  chunk_size: 64
+c1:
+  max_chart_tokens: 1536
+  max_rows: 40
+  chunk_size: 64

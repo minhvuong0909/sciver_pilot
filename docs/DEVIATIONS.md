@@ -159,3 +159,16 @@ Kế hoạch ban đầu: IMG của pipeline ở T=0 phải trùng kết luận v
 | `selection.evidence_kinds` | Chọn claim theo `allow_mixed` / `include_no_table` lúc prep | Lọc thêm lúc verify / b0-import / count-tokens theo nhóm bằng chứng (`table_only`, `table+chart`, `chart_only`), đọc vị trí bằng chứng không label | Chạy C1 riêng trên 515 claim chỉ biểu đồ, dùng lại prep 1.000 claim có sẵn, không chạy lại prep |
 | Ghi chú X5 bản 2 (`NOTES_VERSION = 2`) | In mọi ô M4 chọn, kể cả ô rỗng (`… = `) và ô không tiêu đề (`C /  = 2.03`); in `mean/sum of 1 values` | Bỏ ô rỗng và ô không có cả tiêu đề dòng lẫn cột; tiêu đề rỗng một phía thì chỉ in phía còn lại; phép trung bình/tổng cần ≥ 2 ô | Lượt `x5i_cloud_t0` chạy lại 19/12: 70/413 claim có ghi chú chứa dòng rỗng hoặc thiếu tiêu đề, 25 claim có phép tính trên 1 ô. Chỉ ảnh hưởng lượt chạy MỚI (cache `x5_assist.jsonl` cũ giữ ghi chú cũ); không dùng để chấm lại lượt 19/12 |
 | Bỏ phiếu VOTE3 (`scripts/vote_check.py`) | — | Chỉ là phân tích trên kết quả có sẵn (không đổi pipeline): Yes khi ≥ 2/3 của IMG, X5, X5I nói Yes. Luật chốt 19/12/2026 11:20 UTC sau khi xem 291 claim chỉ bảng (khám phá: 76,3 vs B0 73,9, p 0,42); kiểm xác nhận trên 194 claim bảng + biểu đồ chưa xem | Lỗi của IMG và X5 khác nhau (bất đồng 91/291 claim); ghi rõ là ý tưởng sau khi xem dữ liệu |
+
+## X5IC: pipeline cuối cho bước 5 (`final_cloud_t0.yaml`)
+
+- `X5IC` = request IMG + ghi chú bảng của X5I (claim có bảng, M4 "matched") + số liệu biểu đồ của C1 (claim có biểu đồ), ghi chú bảng đứng trước. M4 ghi ở `<run>/X5IC/x5_assist.jsonl`, biểu đồ ở `<run>/X5IC/chart_assist.jsonl`. Claim không có khối nào chép câu trả lời IMG.
+- Báo cáo thêm cặp `X5IC_vs_IMG` khi mốc (`eval.reference`) không phải IMG. Bước 5 lấy mốc là B0 (code gốc), vì câu hỏi là pipeline có hơn SciVer gốc trên đủ val không.
+- Ghép sau khi đã thấy kết quả C1 và X5I trên val; không chỉnh tham số nào của hai khối theo kết quả đó. Lượt bước 5 vẫn là val (đã xem), nên số cho paper lấy từ test, chạy một lần.
+
+## C1 bản 2 (`c1v2_cloud_t0.yaml`), sửa sau lượt `c1_cloud_t0` 19/12/2026
+
+- Lượt `20261219_c1_cloud_t0_validation_458aeca8`: tiêu chí chính đạt (+5,6, p 0,024) nhưng điều kiện kèm trượt (Entailed −8,3, CI dưới 0).
+- Chia 515 claim theo bài thành hai nửa, chốt TRƯỚC khi xem nhãn từng claim (`scripts/half_check.py`, 13:20 UTC). Chẩn đoán chỉ trên nửa A (250 claim): Entailed nửa A không tụt (67,7 → 70,7); trong 17 claim đúng bị bác có các trường hợp model coi giá trị đọc xấp xỉ là mâu thuẫn với số của claim. Bảng trông bịa không phải nguyên nhân (bỏ chúng chỉ làm mất claim sai được bắt), nên không lọc bảng.
+- Bản 2: `c1.notes_version: 2` thêm "~" trước mỗi giá trị số; `c1.max_chart_tokens: 3072` đọc lại 70 ảnh bị cắt; `c1.reuse_cache` dùng lại bảng của lượt trước cho ảnh khác (cùng prompt đọc biểu đồ, T=0, không thấy claim). Prompt SciVer và prompt đọc biểu đồ không đổi.
+- Kiểm trên nửa B (265 claim) theo tiêu chí trong config. Nửa A đã bị xem nên số trên nửa A và cả 515 claim chỉ là tham khảo.

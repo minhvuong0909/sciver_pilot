@@ -160,3 +160,54 @@ def test_x5_notes_v2_drop_single_value_mean():
     two = one.model_copy(update={"evidence_operands": [op, op],
                                  "computed": {"formula": "mean of 2 values", "value": "92.4"}})
     assert _calc_line(two) == "- mean of 2 values = 92.4"
+
+
+def test_stage_x5ic_combines_table_and_chart_notes(mini_sciver, tmp_path):
+    from sciverx.oracle_assist import CELLS_LABEL
+    from test_x5_oracle_assist import _responder as x5_responder
+    cfg = _cfg(mini_sciver, tmp_path, "S-oracle", ["IMG", "X5IC"])
+    cfg["verifier"]["reuse_identical"] = {"X5IC": "IMG"}
+    cfg["x5"] = {"calculator": True, "max_retries": 1}
+    llm = ScriptedLLM(responder=lambda r: CHART_ANSWER if r.prompt.startswith("Read the chart") else x5_responder(r))
+    fn = cli.resolve_stage("verify")
+    assert fn(cfg, argparse.Namespace(), llm=llm, count=wc, load_image=lambda p: b"") == 0
+    run_dir = next((tmp_path / "o").iterdir())
+    img = {r.claim_id: r for r in read_jsonl(run_dir / "IMG" / "verifier_requests.jsonl", VerifierRequest)}
+    reqs = read_jsonl(run_dir / "X5IC" / "verifier_requests.jsonl", VerifierRequest)
+    assert (run_dir / "X5IC" / "x5_assist.jsonl").exists() and (run_dir / "X5IC" / "chart_assist.jsonl").exists()
+    claims, golds = select_claims(load_split(mini_sciver, "validation"), "validation", True, True)
+    kinds = {g.claim_id: {v["item_type"] for v in g.visual_items} for g in golds}
+    for r in reqs:
+        has_t, has_c = CELLS_LABEL in r.text, NOTES_LABEL in r.text
+        assert r.text.endswith(img[r.claim_id].text) and r.prompt_id == img[r.claim_id].prompt_id
+        assert has_c == ("chart" in kinds[r.claim_id])            # mọi biểu đồ đọc được (bảng mẫu luôn hợp lệ)
+        if has_t and has_c:
+            assert r.text.index(CELLS_LABEL) < r.text.index(NOTES_LABEL)
+    assert any(CELLS_LABEL in r.text for r in reqs) and any(NOTES_LABEL in r.text for r in reqs)
+
+
+def test_chart_notes_v2_mark_values_as_approximate():
+    from sciverx.chart_assist import mark_approx
+    t = "| Cat | Real | MD |\n|---|---|---|\n| Kidney | 75 | 65% |\n| Mean | n/a | ~55 |\n(table cut to the first 40 rows)"
+    assert mark_approx(t).splitlines() == ["| Cat | Real | MD |", "|---|---|---|", "| Kidney | ~75 | ~65% |",
+                                           "| Mean | n/a | ~55 |", "(table cut to the first 40 rows)"]
+    assert "~75" in render_chart_notes([(1, t)], 2) and "~75" not in render_chart_notes([(1, t)])
+
+
+def test_stage_c1_reuse_cache_rereads_only_truncated(mini_sciver, tmp_path):
+    import json
+    old = tmp_path / "old_chart_assist.jsonl"
+    old.write_text(json.dumps({"image_path": "images/2409.00001v1_figure_1.png", "status": "truncated", "table": "",
+                               "chart_prompt": 1}) + "\n" + json.dumps(
+        {"image_path": "images/2409.00002v2_figure_1.png", "status": "ok", "chart_prompt": 1,
+         "table": "| a | b |\n|---|---|\n| 1 | 2 |"}) + "\n", encoding="utf-8")
+    cfg = _cfg(mini_sciver, tmp_path, "S-oracle", ["IMG", "C1"])
+    cfg["verifier"]["reuse_identical"] = {"C1": "IMG"}
+    cfg["c1"] = {"reuse_cache": str(old), "notes_version": 2}
+    llm = ScriptedLLM(responder=_responder)
+    assert cli.resolve_stage("verify")(cfg, argparse.Namespace(), llm=llm, count=wc, load_image=lambda p: b"") == 0
+    reads = [q for q in llm.requests if q.prompt.startswith("Read the chart")]
+    assert len(reads) == 1                                   # chỉ ảnh bị cắt được đọc lại
+    run_dir = next((tmp_path / "o").iterdir())
+    reqs = read_jsonl(run_dir / "C1" / "verifier_requests.jsonl", VerifierRequest)
+    assert any("| ~70.5 |" in r.text for r in reqs) and any("| ~2 |" in r.text for r in reqs)
