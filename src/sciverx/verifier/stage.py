@@ -94,10 +94,12 @@ def notes_from_tables(claims: list[ClaimInput], locs: dict, tables: dict[str, st
 
 
 def chart_notes_for_claims(cfg: dict, claims: list[ClaimInput], locs: dict, llm, cache: Path | None,
-                           load_image: Callable, reread: Callable[[str], bool] = lambda key: False) -> dict[str, str]:
+                           load_image: Callable, reread: Callable[[str], bool] = lambda key: False,
+                           is_white: Callable[[str], bool] = lambda path: False) -> dict[str, str]:
     """C1: đọc mỗi ẢNH biểu đồ một lần (không thấy claim), lưu vào cache theo đường dẫn ảnh, rồi dựng
     khối ghi chú cho từng claim từ các biểu đồ của nó. Ảnh đã đọc (cùng CHART_PROMPT_VERSION) không đọc lại.
-    reread(image_path): ảnh KHÔNG được lấy từ c1.reuse_cache (X5IC_FIX: ảnh đầu vào đã đổi nền)."""
+    reread(image_path): ảnh KHÔNG được lấy từ c1.reuse_cache (X5IC_FIX: ảnh đầu vào đã đổi nền).
+    is_white(đường dẫn): `load_image` có đặt ảnh đó lên nền trắng không (chỉ để ghi log)."""
     c1 = cfg.get("c1") or {}
     root = Path(cfg["paths"]["data_root"])
     done: dict[str, dict] = {}
@@ -119,7 +121,7 @@ def chart_notes_for_claims(cfg: dict, claims: list[ClaimInput], locs: dict, llm,
         todo = []
     step = int(c1.get("chunk_size", 64))
     for i in range(0, len(todo), step):
-        recs = [t.record() for t in extract_charts(todo[i:i + step], llm, c1, load_image)]
+        recs = [t.record() for t in extract_charts(todo[i:i + step], llm, c1, load_image, is_white)]
         if cache is not None:
             append_jsonl(cache, recs)
         done.update({r["image_path"]: r for r in recs})
@@ -159,7 +161,8 @@ def fixed_chart_notes(cfg: dict, claims: list[ClaimInput], locs: dict, llm, x5ic
         cache = x5ic_dir.parent / chart_readings.FIX / "chart_assist.jsonl"
     root = Path(cfg["paths"]["data_root"])
     return chart_notes_for_claims({**cfg, "c1": c1}, claims, locs, llm, cache, image_loader("IMG_WHITE", load_image),
-                                  reread=lambda key: needs_white_background(root / key))
+                                  reread=lambda key: needs_white_background(root / key),
+                                  is_white=needs_white_background)
 
 
 def fake_chart_notes(cfg: dict, claims: list[ClaimInput], locs: dict, x5ic_dir: Path | None) -> dict[str, str]:
@@ -222,7 +225,8 @@ def build_all_inputs(cfg: dict, claims: list[ClaimInput], cond: str, llm, count:
                 res = oracle_assist_many([(c, locs[c.claim_id], tables.get(c.paper_id, {})) for c in part],
                                          llm, x5, count)
                 recs = [{"claim_id": c.claim_id, "condition": cond, **a.meta(),
-                         "align_parser": ALIGN_PARSER_VERSION, "notes": a.notes, "notes_round": a.notes_round}
+                         "align_parser": ALIGN_PARSER_VERSION, "notes": a.notes, "notes_round": a.notes_round,
+                         "cells": a.cells, "checks": a.checks}
                         for c, a in zip(part, res)]
                 if assist_cache is not None:
                     append_jsonl(assist_cache, recs)
@@ -251,7 +255,8 @@ def build_all_inputs(cfg: dict, claims: list[ClaimInput], cond: str, llm, count:
                              unified=vcfg.get("unified", False), notes=notes, text_bold=text_bold,
                              white_background=cond == "IMG_WHITE")
             if rec is not None:
-                b.meta.append({**{k: v for k, v in rec.items() if k not in ("claim_id", "condition", "notes", "notes_round")},
+                b.meta.append({**{k: v for k, v in rec.items()
+                                  if k not in ("claim_id", "condition", "notes", "notes_round", "cells", "checks")},
                                "notes_used": bool(notes)})
             inputs.append(b)
         return inputs, packages

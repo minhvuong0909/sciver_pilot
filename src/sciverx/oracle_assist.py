@@ -54,6 +54,9 @@ class AssistResult:
     n_checks: int = 0
     n_computed: int = 0
     errors: list[str] = field(default_factory=list)
+    # Bản có cấu trúc của ghi chú, chỉ để ghi log (sciverx.evaluation.compare_log); không vào prompt hay meta()
+    cells: list[dict] = field(default_factory=list)
+    checks: list[dict] = field(default_factory=list)
 
     def meta(self) -> dict:
         return {"assist": "x5", "notes_version": NOTES_VERSION, "align_status": self.align_status, "n_cells": self.n_cells,
@@ -220,6 +223,24 @@ def render_notes(evidence: list[AlignedEvidence], checks: list[NumericCheck], ra
     return "\n".join(parts)
 
 
+def _cell_log(evidence: list[AlignedEvidence]) -> list[dict]:
+    return [{"table_id": e.evidence_id.split(":", 1)[1], "table_record_id": c.table_record_id, "cell_id": c.cell_id,
+             "row_header": c.row_header, "col_header": c.col_header, "text_raw": c.text_raw, "text_norm": c.text_norm}
+            for e in evidence for c in e.cells]
+
+
+def _check_log(checks: list[NumericCheck], calc: bool) -> list[dict]:
+    """Mỗi phép tính M5 một dòng. `lines` / `lines_round`: đúng các dòng in trong notes / notes_round; hiệu và tỉ số
+    của hai ô nằm ở đây, vì `computed` của máy tính M5 lấy mốc theo thứ tự ô nên không được in ra."""
+    return [{"relation": c.relation, "claim_values": [o.value_text for o in c.claim_operands],
+             "evidence_values": [{"value_text": o.value_text, "value": o.value,
+                                  "cell_id": o.ref.cell_id if isinstance(o.ref, CellRef) else None}
+                                 for o in c.evidence_operands],
+             "formula": (c.computed or {}).get("formula"), "value": (c.computed or {}).get("value"),
+             "lines": _computed_lines([c]) if calc else [],
+             "lines_round": _computed_lines([c], ranges=True) if calc else []} for c in checks]
+
+
 def _finish(res: AssistResult, al: AlignResult, cands: list[Candidate], claim_text: str, cfg: dict) -> AssistResult:
     res.align_status, res.errors = al.status, list(al.errors)
     evidence = al.evidence or al.candidates          # ambiguous: đưa mọi phương án
@@ -235,6 +256,7 @@ def _finish(res: AssistResult, al: AlignResult, cands: list[Candidate], claim_te
     res.notes = render_notes(evidence, checks if calc else [])
     res.notes_round = render_notes(evidence, checks if calc else [], ranges=True)
     res.n_computed = len(_computed_lines(checks)) if calc else 0
+    res.cells, res.checks = _cell_log(evidence), _check_log(checks, calc)
     return res
 
 
