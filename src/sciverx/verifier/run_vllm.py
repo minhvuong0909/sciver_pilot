@@ -22,7 +22,7 @@ from sciverx.llm import LLMRequest, LLMResponse
 from sciverx.schemas import VerifierOutput
 from sciverx.verifier.build_inputs import BuiltInput
 from sciverx.verifier.scoring import pred_new, pred_old, verifier_status
-from sciverx.verifier.white_background import needs_white_background, on_white
+from sciverx.verifier.white_background import on_white
 
 
 def preprocess_image(path: str | Path, min_size: int = 224) -> bytes:
@@ -37,11 +37,6 @@ def preprocess_image_white(path: str | Path, min_size: int = 224) -> bytes:
     img = Image.open(path)
     white = on_white(img)
     return _to_jpeg(img.convert("RGB") if white is None else white, min_size)
-
-
-def preprocess_image_readable(path: str | Path, min_size: int = 224) -> bytes:
-    """Cho bước ĐỌC biểu đồ bằng model khác: nền trắng nếu ảnh bị nền đen (cùng luật IMG_WHITE), còn lại như IMG."""
-    return (preprocess_image_white if needs_white_background(path) else preprocess_image)(path, min_size)
 
 
 def _to_jpeg(img, min_size: int) -> bytes:

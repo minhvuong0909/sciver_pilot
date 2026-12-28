@@ -15,7 +15,7 @@ temperature 1.0, không seed) được so với từng lượt temperature 1.0 v
 from __future__ import annotations
 
 from pathlib import Path
-from statistics import mean, pstdev
+from statistics import NormalDist, mean, pstdev
 
 from sciverx.evaluation.retrieval_metrics import evidence_kind
 from sciverx.evaluation.stats import cluster_bootstrap_diff, mcnemar_exact
@@ -25,7 +25,8 @@ from sciverx.utils.claim_list import load_claim_list  # noqa: F401  (giữ tên 
 from sciverx.utils.io import read_jsonl
 
 SEEDS = ("t1_s1", "t1_s2", "t1_s3")
-ORDER = ("B0", "IMG", "IMG_WHITE", "G0", "G1", "X5", "X5I", "C1", "X5IC", "X5IC_NEW", "X5IC_FAKE", "E0", "E1", "POT", "POT_NOEXEC")
+ORDER = ("B0", "IMG", "IMG_WHITE", "G0", "G1", "X5", "X5I", "C1", "X5IC", "X5IC_FIX", "X5IC_ROUND",
+         "X5IC_FAKE", "E0", "E1", "POT", "POT_NOEXEC")
 
 
 def load_conditions(run_dir: Path) -> dict[str, list[VerifierOutput]]:
@@ -87,6 +88,18 @@ def error_claims(conds: dict[str, list[VerifierOutput]]) -> set[str]:
     return {o.claim_id for outs in conds.values() for o in outs if o.status == "error"}
 
 
+def d_prime(pred: dict[str, bool | None], ids: list[str], golds: dict[str, GoldInfo]) -> float | None:
+    """Độ phân biệt claim đúng với claim sai: z(tỉ lệ "yes" ở Entailed) - z(tỉ lệ "yes" ở Refuted), hiệu chỉnh +0,5/+1.
+    Chỉ trả lời "yes" nhiều hơn thì accuracy từng nhãn đổi nhưng d' gần như không đổi. None nếu chỉ có một nhãn."""
+    z = []
+    for want in (True, False):
+        c = [i for i in ids if golds[i].label is want]
+        if not c:
+            return None
+        z.append(NormalDist().inv_cdf((sum(pred[i] is True for i in c) + 0.5) / (len(c) + 1)))
+    return z[0] - z[1]
+
+
 def compare(a_out: list[VerifierOutput], b_out: list[VerifierOutput], golds: dict[str, GoldInfo],
             paper_of: dict[str, str] | None, use: str = "pred_new", n_boot: int = 1000, seed: int = 2026,
             exclude: set[str] | None = None, prereg: set[str] | None = None) -> dict:
@@ -117,6 +130,7 @@ def compare(a_out: list[VerifierOutput], b_out: list[VerifierOutput], golds: dic
                "n_excluded_error": len(keep_ids) - len(ids), "n_excluded_prereg": len(all_ids) - len(keep_ids),
                "acc_a": sum(ca.values()) / len(ids), "acc_b": sum(cb.values()) / len(ids)}
         row["diff"] = row["acc_b"] - row["acc_a"]
+        row["d_a"], row["d_b"] = d_prime(va[na], ids, golds), d_prime(vb[nb], ids, golds)
         row["acc_a_keep"] = sum(ok(va[na], c) for c in keep_ids) / len(keep_ids)
         row["acc_b_keep"] = sum(ok(vb[nb], c) for c in keep_ids) / len(keep_ids)
         row["diff_keep"] = row["acc_b_keep"] - row["acc_a_keep"]
@@ -158,9 +172,10 @@ def build_report(run_dir: Path, golds: dict[str, GoldInfo], paper_of: dict[str, 
         pairs.append(("X5IC", "IMG"))                # chỉ khác hai khối ghi chú (bảng + biểu đồ)
     if reference != "X5" and {"X5I", "X5"} <= set(conds):
         pairs.append(("X5I", "X5"))                  # cùng ghi chú, chỉ khác bảng ảnh hay chữ
-    for ref in ("X5IC", "X5IC_FAKE"):
-        if reference != ref and {"X5IC_NEW", ref} <= set(conds):
-            pairs.append(("X5IC_NEW", ref))          # chỉ khác nguồn số liệu biểu đồ (model đọc cũ / bảng của biểu đồ khác)
+    # bảng đúng hay của biểu đồ khác; sửa ảnh và token khi đọc biểu đồ; sửa lời ghi chú
+    for name, ref in (("X5IC", "X5IC_FAKE"), ("X5IC_FIX", "X5IC"), ("X5IC_ROUND", "X5IC_FIX")):
+        if reference != ref and {name, ref} <= set(conds):
+            pairs.append((name, ref))
     kinds = sorted({evidence_kind(golds[o.claim_id]) for outs in conds.values() for o in outs})
     for name, ref in pairs:
         for use in ("pred_new", "pred_old"):
@@ -175,7 +190,8 @@ def build_report(run_dir: Path, golds: dict[str, GoldInfo], paper_of: dict[str, 
                     if declared:   # cùng nhóm, không loại claim nào (bảng chữ hỏng là lỗi của chính G1)
                         rep["compare"][f"{key}/{k}/all_claims"] = compare(a, b, golds, paper_of, use,
                                                                           n_boot=n_boot, exclude=excl)
-            if use == "pred_new" and "X5IC_NEW" in (name, ref):   # chỉ claim có biểu đồ: nhóm mà nguồn số liệu tác động tới
+            # chỉ claim có biểu đồ: nhóm mà nguồn số liệu biểu đồ tác động tới
+            if use == "pred_new" and "X5IC_FIX" in conds and name in ("X5IC", "X5IC_FIX", "X5IC_ROUND"):
                 for lab, want in (("", (True, False)), ("/label=Entailed", (True,)), ("/label=Refuted", (False,))):
                     a, b = ([o for o in conds[c] if golds[o.claim_id].label in want
                              and evidence_kind(golds[o.claim_id]) in ("chart_only", "table+chart")] for c in (ref, name))
@@ -240,14 +256,15 @@ def to_markdown(rep: dict) -> str:
              f"(`eval.exclude_claims_file`, sha256 `{(rep.get('exclude_claims_file') or {}).get('sha256', '?')[:12]}`, "
              f"vd bảng chuẩn không đạt H2); dòng `/all_claims` tính trên mọi claim, chỉ để báo kèm."
              if rep.get("exclude_list_declared") else "") + "\n",
-          "| So sánh | Góc nhìn | n | Acc tham chiếu | Acc | Δ (điểm) | CI 95% (bootstrap theo bài) | McNemar p | Δ giữ lỗi | % cùng kết luận |",
-          "|---|---|---|---|---|---|---|---|---|---|"]
+          "| So sánh | Góc nhìn | n | Acc tham chiếu | Acc | Δ (điểm) | CI 95% (bootstrap theo bài) | McNemar p | Δ giữ lỗi | % cùng kết luận | d′ tham chiếu → d′ |",
+          "|---|---|---|---|---|---|---|---|---|---|---|"]
     for key, rows in rep["compare"].items():
         for view, r in rows.items():
+            d = "—" if r.get("d_a") is None else f"{r['d_a']:.2f} → {r['d_b']:.2f}"
             ci = f"[{_p(r['ci_low'])}, {_p(r['ci_high'])}]" if "ci_low" in r else "—"
             L.append(f"| {key} | {view} | {r['n']} | {_p(r['acc_a'])} | {_p(r['acc_b'])} | "
                      f"{100 * r['diff']:+.1f} | {ci} | {r['mcnemar_p']:.4f} | {100 * r.get('diff_keep', r['diff']):+.1f} | "
-                     f"{_p(r['agree'])} |")
+                     f"{_p(r['agree'])} | {d} |")
     L += ["\nĐọc: `A_vs_B`: B là tham chiếu, Δ > 0 nghĩa là A tốt hơn B. Chỉ coi là khác biệt khi CI không chứa 0 "
           "và p < 0,05. pred_old là cách chấm của paper; dùng để đối chiếu, không dùng kết luận."]
     return "\n".join(L) + "\n"

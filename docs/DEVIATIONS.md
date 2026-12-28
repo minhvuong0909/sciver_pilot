@@ -173,17 +173,17 @@ Kế hoạch ban đầu: IMG của pipeline ở T=0 phải trùng kết luận v
 - Bản 2: `c1.notes_version: 2` thêm "~" trước mỗi giá trị số; `c1.max_chart_tokens: 3072` đọc lại 70 ảnh bị cắt; `c1.reuse_cache` dùng lại bảng của lượt trước cho ảnh khác (cùng prompt đọc biểu đồ, T=0, không thấy claim). Prompt SciVer và prompt đọc biểu đồ không đổi.
 - Kiểm trên nửa B (265 claim) theo tiêu chí trong config. Nửa A đã bị xem nên số trên nửa A và cả 515 claim chỉ là tham khảo.
 
-## Đổi model đọc biểu đồ và ghi chú giả (`x5ic_reader_t0.yaml`)
+## X5IC_FIX, X5IC_ROUND, X5IC_FAKE (`x5ic_7b_t0.yaml`)
+
+Mọi bước dùng model vẫn do Qwen2.5-VL-7B làm. Ảnh đưa verifier và prompt SciVer không đổi.
 
 | Điểm | X5IC | Bây giờ | Vì sao |
 |---|---|---|---|
-| `X5IC_NEW` | Verifier (Qwen2.5-VL-7B) tự đọc biểu đồ | Model khác đọc trước (`scripts/read_charts.py`), nạp từ `chart_readings.file`; verifier, ghi chú bảng, prompt và vị trí khối giữ nguyên | Tách riêng tác dụng của chất lượng số liệu |
-| Ảnh đưa cho model đọc | `convert("RGB")` như code gốc, ảnh trong suốt thành nền đen | Lượt thử 30 ảnh (cả hai model) và `X5IC_NEW`: ảnh bị nền đen được đặt lên nền trắng, cùng luật `IMG_WHITE`. X5IC giữ cách cũ; ảnh cho verifier không đổi | Trục và chữ phải nhìn thấy thì mới so được khả năng đọc. X5IC_NEW so X5IC vì vậy gộp cả thay đổi về nền ảnh |
-| Giới hạn token khi đọc biểu đồ, bản ghi chú | `final_cloud_t0`: 1.536 token, ghi chú bản 1 | X5IC giữ nguyên hai giá trị đó. Model đọc mới dùng 3.072 token như lượt thử 30 ảnh (`chart_readings.max_chart_tokens`); cả ba điều kiện X5IC* dùng ghi chú bản 1 | X5IC phải là đúng bản đã báo cáo. X5IC_NEW so X5IC gộp ba thay đổi: model đọc, nền ảnh, giới hạn token |
-| Ảnh đọc hỏng | Không chèn gì | Như cũ; verifier không đọc lại. File thiếu ảnh, trộn model, hoặc đổi giữa hai lần chạy thì dừng | Không trộn hai nguồn số liệu |
-| `X5IC_FAKE` | — | Mỗi biểu đồ nhận bảng (của model mới) thuộc bài khác, cỡ gần nhất, mỗi bảng dùng một lần, seed 2026 | Đối chứng: model dùng nội dung số liệu hay chỉ phản ứng với việc có thêm chữ |
-| `verifier.reuse_identical` | Một điều kiện nền | Nhận danh sách nền theo thứ tự ưu tiên | Claim không có số liệu biểu đồ chép câu trả lời, không sinh lại |
-| Báo cáo | — | Thêm dòng `/has_chart` cho các cặp có `X5IC_NEW` | Tiêu chí chính tính trên claim có biểu đồ |
+| `X5IC_FIX` | Đọc biểu đồ từ ảnh `convert("RGB")` (ảnh trong suốt thành nền đen), tối đa 1.536 token | Nền trắng cho ảnh bị nền đen (cùng luật `IMG_WHITE`), tối đa 3.072 token. Chỉ đọc lại ảnh nền đen và ảnh bị cắt; ảnh khác chép bảng của X5IC | Trục và chữ phải nhìn thấy mới đọc được. X5IC_FIX so X5IC gộp nền ảnh và giới hạn token |
+| `X5IC_ROUND` | Ghi chú không dặn cách dùng; phép tính in thêm tối đa hai chữ số | Như X5IC_FIX, cùng ô và cùng bảng. Thêm lời dặn ở đầu khối ghi chú; hiệu, tổng, trung bình, tỉ số in kèm khoảng do làm tròn. Ô là số nguyên hoặc không phải số thập phân thuần thì không có khoảng | Model bác claim đúng vì lệch chữ số cuối hoặc vì không thấy số trong ghi chú. Prompt SciVer giữ nguyên để so được với B0 |
+| `X5IC_FAKE` | — | Mỗi biểu đồ nhận bảng (do X5IC đọc) thuộc bài khác, cỡ gần nhất, mỗi bảng dùng một lần, seed 2026 | Đối chứng: model dùng nội dung số liệu hay chỉ phản ứng với việc có thêm chữ |
+| `verifier.reuse_identical` | Một điều kiện nền | Nhận danh sách nền theo thứ tự ưu tiên | Request không đổi thì chép câu trả lời, không sinh lại |
+| Báo cáo | — | Thêm dòng `/has_chart` khi lượt chạy có `X5IC_FIX`; thêm cột d′ | d′ phân biệt "nhận đúng tốt hơn" với "dễ dãi hơn" |
 
 ## IMG_WHITE: ảnh trong suốt đặt lên nền trắng (`img_white_t0.yaml`)
 

@@ -12,6 +12,7 @@
 #   X5: CFG=configs/experiments/x5_cloud_t0.yaml rồi STEP=g1 (IMG, G1, X5 cùng lượt; M4 chạy trước X5)
 #   X5I: CFG=configs/experiments/x5i_cloud_t0.yaml rồi STEP=g1 (IMG, G1, X5, X5I; ảnh bảng + ghi chú)
 #   C1: CFG=configs/experiments/c1_cloud_t0.yaml rồi STEP=g1 (IMG, đọc biểu đồ, C1; 515 claim chỉ biểu đồ)
+#   X5IC_FIX, X5IC_ROUND, X5IC_FAKE: CFG=configs/experiments/x5ic_7b_t0.yaml rồi STEP=g1 (7B làm mọi bước)
 #   IMG_WHITE: CFG=configs/experiments/img_white_t0.yaml rồi STEP=g1 (IMG, IMG_WHITE; chỉ claim có ảnh bị nền đen)
 #   STEP=report bash scripts/run_x1_cloud.sh   nhập B0, so G1 với B0
 # Biến tùy chọn: CFG, PARITY_CFG, PARITY_IDS, SCIVER_DIR.

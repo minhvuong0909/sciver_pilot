@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Decimal
 from typing import Callable
 
 from sciverx.llm import LLMClient
@@ -34,6 +34,13 @@ from sciverx.schemas import (AlignedEvidence, CellRef, ClaimInput, NumericCheck,
 
 CELLS_LABEL = "Relevant table cells:"
 COMPUTED_LABEL = "Computed from the table values above:"
+# X5IC_ROUND: đặt trước khối ghi chú. Ba dòng đầu chặn bác oan, hai dòng cuối chặn bỏ lọt; không nêu số hay câu của claim.
+ROUND_PREFIX = """These notes are partial and were extracted automatically. The image is the primary evidence.
+- If a value is not in the notes, look for it in the image, caption and context. Its absence from the notes is not evidence for or against the claim.
+- Values that agree after rounding are consistent. A range such as "(0.35 to 0.37, inputs are rounded)" shows how far a computed value can move because the table values are rounded.
+- Chart values are estimates. Do not decide from a small gap between the claim and an estimate; check the chart.
+- A close number alone does not support the claim: the row, column, method, dataset and condition must also match.
+- A clearly different value, the opposite direction or a wrong ranking contradicts the claim."""
 NOTES_VERSION = 2   # 2: bỏ ô rỗng, ô không tiêu đề, phép tính trên 1 ô (19/12/2026)
 
 
@@ -41,6 +48,7 @@ NOTES_VERSION = 2   # 2: bỏ ô rỗng, ô không tiêu đề, phép tính trê
 class AssistResult:
     claim_id: str
     notes: str = ""                      # khối chèn vào phần bằng chứng ("" = không chèn gì)
+    notes_round: str = ""                # cùng ô, cùng phép tính, kèm khoảng do làm tròn (X5IC_ROUND)
     align_status: str = "skipped"
     n_cells: int = 0
     n_checks: int = 0
@@ -108,17 +116,41 @@ def _label(op: Operand) -> str:
 _PAIR_RELATIONS = ("percentage_point_diff", "relative_change", "comparison", "ratio_multiple")
 
 
-def _calc_line(c: NumericCheck) -> str | None:
+_ROUNDED_CELL = re.compile(r"[-+−]?\d[\d,]*\.\d+\s*%?(?:\s*(?:±|\+/-)\s*[\d.]+\s*%?)?")
+
+
+def _half_unit(op: Operand) -> Decimal | None:
+    """Nửa đơn vị của chữ số cuối ("0.36" → 0.005). None khi không chắc ô đã làm tròn (số nguyên có thể là số đếm chính
+    xác) hoặc ô không phải số thập phân thuần ("1.2M", "10^{-3}"): khi đó không in khoảng."""
+    text = op.value_text.strip()
+    if not _ROUNDED_CELL.fullmatch(text):
+        return None
+    return Decimal(5).scaleb(-_decimals(text) - 1)
+
+
+def _ranged(line: str, lo: Decimal, hi: Decimal, places: int) -> str:
+    """Thêm khoảng do làm tròn vào cuối dòng; làm tròn ra ngoài để khoảng không hẹp hơn thực tế."""
+    step = Decimal(1).scaleb(-places)
+    a, b = (_fmt(v.quantize(step, rounding=r), places) for v, r in ((lo, ROUND_FLOOR), (hi, ROUND_CEILING)))
+    return f"{line} ({a} to {b}, inputs are rounded)"
+
+
+def _calc_line(c: NumericCheck, ranges: bool = False) -> str | None:
     """Phép không phụ thuộc thứ tự ô (trung bình, tổng) của máy tính M5, làm tròn cho dễ đọc; cần ≥ 2 ô."""
     if not c.computed or c.relation in _PAIR_RELATIONS:
         return None
     if len(c.evidence_operands) < 2:   # "mean of 1 values = x" chỉ lặp lại giá trị ô
         return None
-    val = _fmt(Decimal(c.computed["value"]), _places(c.evidence_operands))
-    return f"- {c.computed['formula']} = {val}"
+    value, places = Decimal(c.computed["value"]), _places(c.evidence_operands)
+    halves = [_half_unit(o) for o in c.evidence_operands]
+    if ranges and None not in halves:
+        width = sum(halves) / (len(halves) if c.relation == "average" else 1)
+        shown = places - 2 if c.relation == "sum" else places - 1       # tổng: như ô trong bảng; trung bình: thêm một chữ số
+        return _ranged(f"- {c.computed['formula']} = {_fmt(value, shown)}", value - width, value + width, places - 1)
+    return f"- {c.computed['formula']} = {_fmt(value, places)}"
 
 
-def _pair_lines(c: NumericCheck) -> list[str]:
+def _pair_lines(c: NumericCheck, ranges: bool = False) -> list[str]:
     """Hiệu, thay đổi tương đối, tỉ số giữa ĐÚNG hai ô số, không theo thứ tự ô.
 
     Máy tính M5 lấy mốc theo thứ tự ô M4 trả về ((v1 - v0) / v0), nên có thể sai mốc hoặc sai dấu.
@@ -132,6 +164,18 @@ def _pair_lines(c: NumericCheck) -> list[str]:
     hi, lo = sorted(ops, key=lambda o: Decimal(o.value), reverse=True)
     vh, vl, places = Decimal(hi.value), Decimal(lo.value), _places(ops)
     a, b = f"{_label(hi)} ({hi.value_text})", f"{_label(lo)} ({lo.value_text})"
+    eh, el = (_half_unit(hi), _half_unit(lo)) if ranges else (None, None)
+    if eh is not None and el is not None and vl - el > 0:
+        lines = [_ranged(f"- {a} - {b} = {_fmt(vh - vl, places - 2)}", vh - vl - eh - el, vh - vl + eh + el, places - 1)]
+        small, big = (vh - eh) / (vl + el), (vh + eh) / (vl - el)       # tỉ số nhỏ nhất và lớn nhất
+        if c.relation in ("relative_change", "percentage_point_diff"):
+            lines.append(_ranged(f"- ({hi.value_text} - {lo.value_text}) / {lo.value_text} * 100 = {_fmt((vh - vl) / vl * 100, 2)}",
+                                 (small - 1) * 100, (big - 1) * 100, 2))
+            lines.append(_ranged(f"- ({hi.value_text} - {lo.value_text}) / {hi.value_text} * 100 = {_fmt((vh - vl) / vh * 100, 2)}",
+                                 (1 - 1 / small) * 100, (1 - 1 / big) * 100, 2))
+        if c.relation == "ratio_multiple":
+            lines.append(_ranged(f"- {hi.value_text} / {lo.value_text} = {_fmt(vh / vl, 2)}", small, big, 2))
+        return lines
     lines = [f"- {a} - {b} = {_fmt(vh - vl, places)}"]
     if c.relation in ("relative_change", "percentage_point_diff") and vl != 0 and vh != 0:
         lines.append(f"- ({hi.value_text} - {lo.value_text}) / {lo.value_text} * 100 = {_fmt((vh - vl) / vl * 100, 2)}")
@@ -155,22 +199,22 @@ def _extremum_line(c: NumericCheck) -> str | None:
             f"lowest = {rmin.row_header} ({rmin.text_norm or rmin.text_raw})")
 
 
-def _computed_lines(checks: list[NumericCheck]) -> list[str]:
+def _computed_lines(checks: list[NumericCheck], ranges: bool = False) -> list[str]:
     lines, seen = [], set()
     for c in checks:
-        for line in [_calc_line(c), *_pair_lines(c), _extremum_line(c)]:
+        for line in [_calc_line(c, ranges), *_pair_lines(c, ranges), _extremum_line(c)]:
             if line and line not in seen:
                 seen.add(line)
                 lines.append(line)
     return lines
 
 
-def render_notes(evidence: list[AlignedEvidence], checks: list[NumericCheck]) -> str:
+def render_notes(evidence: list[AlignedEvidence], checks: list[NumericCheck], ranges: bool = False) -> str:
     cells = _cell_lines(evidence)
     if not cells:
         return ""
     parts = [CELLS_LABEL, *cells]
-    computed = _computed_lines(checks)
+    computed = _computed_lines(checks, ranges)
     if computed:
         parts += [COMPUTED_LABEL, *computed]
     return "\n".join(parts)
@@ -189,6 +233,7 @@ def _finish(res: AssistResult, al: AlignResult, cands: list[Candidate], claim_te
     res.n_cells = sum(len(e.cells) for e in evidence)
     res.n_checks = len(checks)
     res.notes = render_notes(evidence, checks if calc else [])
+    res.notes_round = render_notes(evidence, checks if calc else [], ranges=True)
     res.n_computed = len(_computed_lines(checks)) if calc else 0
     return res
 

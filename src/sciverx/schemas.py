@@ -15,7 +15,7 @@ from sciverx import SCHEMA_VERSION
 
 Split = Literal["validation", "test"]
 TableCondition = Literal["G0", "G1", "E0", "E1"]
-VerifierTableCondition = Literal["IMG", "G0", "G1", "E0", "E1", "POT", "POT_NOEXEC", "X5", "X5I", "C1", "X5IC", "X5IC_NEW", "X5IC_FAKE", "IMG_WHITE"]  # POT*: sciverx.pot; X5: G1 + ghi chú M4/M5; X5I: ảnh bảng + ghi chú; C1: ảnh + số liệu đọc từ biểu đồ; X5IC: X5I + C1; X5IC_NEW / X5IC_FAKE: sciverx.chart_readings; IMG_WHITE: IMG, ảnh bị nền đen đặt lên nền trắng
+VerifierTableCondition = Literal["IMG", "G0", "G1", "E0", "E1", "POT", "POT_NOEXEC", "X5", "X5I", "C1", "X5IC", "X5IC_FIX", "X5IC_ROUND", "X5IC_FAKE", "IMG_WHITE"]  # POT*: sciverx.pot; X5: G1 + ghi chú M4/M5; X5I: ảnh bảng + ghi chú; C1: ảnh + số liệu đọc từ biểu đồ; X5IC: X5I + C1; X5IC_FIX / X5IC_ROUND / X5IC_FAKE: sciverx.chart_readings; IMG_WHITE: IMG, ảnh bị nền đen đặt lên nền trắng
 
 
 class Record(BaseModel):

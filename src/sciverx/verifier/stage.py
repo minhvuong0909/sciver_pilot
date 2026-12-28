@@ -26,7 +26,7 @@ from sciverx.evaluation.retrieval_metrics import evidence_kind
 from sciverx.m1_prepare import tables_path, units_path, work_dir
 from sciverx.m3_retrieve.retrieve import PaperIndex
 from sciverx.m4_align.align import ALIGN_PARSER_VERSION
-from sciverx.oracle_assist import oracle_assist_many
+from sciverx.oracle_assist import ROUND_PREFIX, oracle_assist_many
 from sciverx.pipeline import run_claim
 from sciverx.schemas import ClaimInput, EvidenceUnit, OracleEvidenceLocator, TableRecord, VerifierOutput
 from sciverx.utils.claim_list import check_locked, exclude_file_info
@@ -65,8 +65,8 @@ def assist_cache_path(run_dir: Path, cond: str) -> Path:
     """X5 và X5I dùng chung một file kết quả M4/M5 (M4 chạy một lần cho cả hai); C1 lưu bảng đọc từ biểu đồ."""
     if cond == "C1":
         return run_dir / "C1" / "chart_assist.jsonl"
-    if cond == "X5IC" or cond in chart_readings.CONDITIONS:
-        # M4/M5 ở x5_assist.jsonl (chung cho X5IC, X5IC_NEW, X5IC_FAKE: cùng ghi chú bảng), biểu đồ ở chart_assist.jsonl
+    if cond in chart_readings.X5IC_ALL:
+        # M4/M5 ở x5_assist.jsonl (M4 chạy một lần cho cả bốn), biểu đồ ở chart_assist.jsonl
         return run_dir / "X5IC" / "x5_assist.jsonl"
     return run_dir / ("X5" if cond in ("X5", "X5I") else cond) / "x5_assist.jsonl"
 
@@ -94,9 +94,10 @@ def notes_from_tables(claims: list[ClaimInput], locs: dict, tables: dict[str, st
 
 
 def chart_notes_for_claims(cfg: dict, claims: list[ClaimInput], locs: dict, llm, cache: Path | None,
-                           load_image: Callable) -> dict[str, str]:
+                           load_image: Callable, reread: Callable[[str], bool] = lambda key: False) -> dict[str, str]:
     """C1: đọc mỗi ẢNH biểu đồ một lần (không thấy claim), lưu vào cache theo đường dẫn ảnh, rồi dựng
-    khối ghi chú cho từng claim từ các biểu đồ của nó. Ảnh đã đọc (cùng CHART_PROMPT_VERSION) không đọc lại."""
+    khối ghi chú cho từng claim từ các biểu đồ của nó. Ảnh đã đọc (cùng CHART_PROMPT_VERSION) không đọc lại.
+    reread(image_path): ảnh KHÔNG được lấy từ c1.reuse_cache (X5IC_FIX: ảnh đầu vào đã đổi nền)."""
     c1 = cfg.get("c1") or {}
     root = Path(cfg["paths"]["data_root"])
     done: dict[str, dict] = {}
@@ -107,7 +108,8 @@ def chart_notes_for_claims(cfg: dict, claims: list[ClaimInput], locs: dict, llm,
         if not old.exists():
             raise FileNotFoundError(f"c1.reuse_cache không có: {old}")
         done = {r["image_path"]: r for r in read_jsonl(old)
-                if r.get("chart_prompt") == CHART_PROMPT_VERSION and r.get("status") != "truncated"}
+                if r.get("chart_prompt") == CHART_PROMPT_VERSION and r.get("status") != "truncated"
+                and not reread(r["image_path"])}
     if cache is not None and cache.exists():
         done.update({r["image_path"]: r for r in read_jsonl(cache) if r.get("chart_prompt") == CHART_PROMPT_VERSION})
     todo = [(it["image_path"], str(root / it["image_path"]), chart_caption(root, it))
@@ -147,6 +149,33 @@ def filter_evidence_kinds(claims: list[ClaimInput], cfg: dict) -> list[ClaimInpu
     return keep
 
 
+def fixed_chart_notes(cfg: dict, claims: list[ClaimInput], locs: dict, llm, x5ic_dir: Path | None,
+                      load_image: Callable) -> dict[str, str]:
+    """X5IC_FIX và X5IC_ROUND (chung cache, nên cùng bảng): verifier đọc biểu đồ với nền trắng và
+    x5ic_fix.max_chart_tokens. Chỉ đọc lại ảnh bị nền đen và ảnh bị cắt ở X5IC; ảnh khác có cùng đầu vào nên chép bảng của X5IC (ở T=0 đọc lại chỉ thêm nhiễu). X5IC phải chạy trước."""
+    c1, cache = {**(cfg.get("c1") or {}), "max_chart_tokens": cfg["x5ic_fix"]["max_chart_tokens"]}, None
+    if x5ic_dir is not None:
+        c1["reuse_cache"] = x5ic_dir / "chart_assist.jsonl"
+        cache = x5ic_dir.parent / chart_readings.FIX / "chart_assist.jsonl"
+    root = Path(cfg["paths"]["data_root"])
+    return chart_notes_for_claims({**cfg, "c1": c1}, claims, locs, llm, cache, image_loader("IMG_WHITE", load_image),
+                                  reread=lambda key: needs_white_background(root / key))
+
+
+def fake_chart_notes(cfg: dict, claims: list[ClaimInput], locs: dict, x5ic_dir: Path | None) -> dict[str, str]:
+    """X5IC_FAKE: tráo các bảng X5IC đã đọc trong cùng lượt; không gọi model. X5IC phải chạy trước."""
+    if x5ic_dir is None:         # count-tokens: chưa có bảng nào, tính như IMG
+        return {}
+    papers = {it["image_path"]: it["paper_id"] for it in chart_images(Path(cfg["paths"]["data_root"]), claims, locs)}
+    recs = {r["image_path"]: r for r in read_jsonl(x5ic_dir / "chart_assist.jsonl")}
+    missing = papers.keys() - recs.keys()
+    if missing:
+        raise chart_readings.ReadingsError(f"X5IC chưa đọc {len(missing)} ảnh; chạy xong X5IC trước")
+    seed = int((cfg.get("x5ic_fake") or {}).get("seed", 2026))
+    tables = chart_readings.fake_tables({k: recs[k] for k in papers}, papers, seed)
+    return notes_from_tables(claims, locs, tables, int((cfg.get("c1") or {}).get("notes_version", 1)))
+
+
 def image_loader(cond: str, load_image: Callable) -> Callable:
     """IMG_WHITE: ảnh bị nền đen đọc bằng preprocess_image_white; mọi ảnh và điều kiện khác giữ `load_image`."""
     if cond != "IMG_WHITE":
@@ -167,8 +196,8 @@ def build_all_inputs(cfg: dict, claims: list[ClaimInput], cond: str, llm, count:
         # X5 = bảng chữ G1 + khối ghi chú M4/M5 (sciverx.oracle_assist); X5I = ảnh bảng (như IMG) + cùng
         # khối ghi chú; IMG = ảnh bảng. M4 luôn chọn ô trên bảng chữ G1 (X5 và X5I dùng chung kết quả).
         # X5IC = ảnh như IMG + ghi chú bảng của X5I (claim có bảng) + số liệu biểu đồ của C1 (claim có biểu đồ)
-        # X5IC_NEW, X5IC_FAKE = X5IC, chỉ đổi nguồn khối số liệu biểu đồ (sciverx.chart_readings)
-        both = cond == "X5IC" or cond in chart_readings.CONDITIONS
+        # X5IC_FIX, X5IC_ROUND, X5IC_FAKE = X5IC, chỉ đổi nguồn khối số liệu biểu đồ (sciverx.chart_readings); X5IC_ROUND đổi thêm lời ghi chú
+        both = cond in chart_readings.X5IC_ALL
         table_cond = "IMG" if both else {"X5": "G1", "X5I": "IMG", "C1": "IMG", "IMG_WHITE": "IMG"}.get(cond, cond)
         tables = (_tables_by_paper(cfg, "G1" if cond in ("X5", "X5I") or both else cond)
                   if cond not in ("IMG", "C1", "IMG_WHITE") else {})
@@ -193,7 +222,7 @@ def build_all_inputs(cfg: dict, claims: list[ClaimInput], cond: str, llm, count:
                 res = oracle_assist_many([(c, locs[c.claim_id], tables.get(c.paper_id, {})) for c in part],
                                          llm, x5, count)
                 recs = [{"claim_id": c.claim_id, "condition": cond, **a.meta(),
-                         "align_parser": ALIGN_PARSER_VERSION, "notes": a.notes}
+                         "align_parser": ALIGN_PARSER_VERSION, "notes": a.notes, "notes_round": a.notes_round}
                         for c, a in zip(part, res)]
                 if assist_cache is not None:
                     append_jsonl(assist_cache, recs)
@@ -203,23 +232,26 @@ def build_all_inputs(cfg: dict, claims: list[ClaimInput], cond: str, llm, count:
                        else assist_cache)
         chart_notes = (chart_notes_for_claims(cfg, claims, locs, llm, chart_cache, load_image)
                        if cond in ("C1", "X5IC") else {})
-        if cond in chart_readings.CONDITIONS:
-            images = [(it["image_path"], it["paper_id"]) for it in chart_images(Path(root), claims, locs)]
-            lock_dir = assist_cache.parent.parent / cond if assist_cache is not None else None
-            read, info = chart_readings.chart_tables(cond, cfg, images, vcfg.get("model"), lock_dir)
-            chart_notes = notes_from_tables(claims, locs, read, int((cfg.get("c1") or {}).get("notes_version", 1)))
-            print(f"[{cond}] {info['n_tables']}/{info['n_images']} ảnh có bảng, model đọc {info['reader']}", flush=True)
+        x5ic_dir = assist_cache.parent if assist_cache is not None else None
+        if cond in (chart_readings.FIX, chart_readings.ROUND):
+            chart_notes = fixed_chart_notes(cfg, claims, locs, llm, x5ic_dir, load_image)
+        elif cond == chart_readings.FAKE:
+            chart_notes = fake_chart_notes(cfg, claims, locs, x5ic_dir)
         text_bold = bool(vcfg.get("text_bold", False))
         for c in claims:
             paper = load_paper(root, f"papers/{c.paper_id}.json")
             rec = notes_of.get(c.claim_id)
+            if rec is not None and cond == chart_readings.ROUND:
+                rec = {**rec, "notes": rec["notes_round"]}
             parts = [note_for(rec, x5) if rec is not None else "", chart_notes.get(c.claim_id, "")]
             notes = "\n\n".join(p for p in parts if p)
+            if notes and cond == chart_readings.ROUND:
+                notes = ROUND_PREFIX + "\n\n" + notes
             b = build_oracle(c, locs[c.claim_id], paper, table_cond, tables.get(c.paper_id, {}), root,
                              unified=vcfg.get("unified", False), notes=notes, text_bold=text_bold,
                              white_background=cond == "IMG_WHITE")
             if rec is not None:
-                b.meta.append({**{k: v for k, v in rec.items() if k not in ("claim_id", "condition", "notes")},
+                b.meta.append({**{k: v for k, v in rec.items() if k not in ("claim_id", "condition", "notes", "notes_round")},
                                "notes_used": bool(notes)})
             inputs.append(b)
         return inputs, packages
