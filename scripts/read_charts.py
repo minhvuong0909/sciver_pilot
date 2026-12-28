@@ -3,6 +3,7 @@
 Chỉ chạy sau khi lượt thử 30 ảnh (scripts/run_chart30.sh) đã được chấm tay và model mới đọc đúng hơn rõ rệt.
 Model, bản, môi trường và kiểm GPU lấy từ scripts/read_chart30.py; prompt và cách tách bảng lấy từ pipeline.
 Ảnh bị nền đen được đặt lên nền trắng như ở lượt thử 30 ảnh (cùng luật IMG_WHITE); tên model ghi thêm "+white".
+Giới hạn token lấy từ chart_readings.max_chart_tokens, không lấy từ c1 (phần đó là của verifier ở X5IC).
 Model đọc không thấy claim hay nhãn. Bị ngắt: chạy lại đúng lệnh, ảnh đã đọc được giữ nguyên.
 
     python scripts/read_charts.py --config configs/experiments/x5ic_reader_t0.yaml --list      # đếm ảnh, không cần GPU
@@ -96,6 +97,10 @@ def main(argv: list[str] | None = None) -> int:
     spec = rc.MODELS[a.model]
     if spec["model"] == cfg["verifier"]["model"]:
         raise rc.Stop("đây là model verifier; X5IC tự đọc bằng model này rồi")
+    c1 = {**(cfg.get("c1") or {}), "max_chart_tokens": (cfg.get("chart_readings") or {}).get("max_chart_tokens")}
+    if any(c1.get(k) != v for k, v in rc.C1.items()):
+        raise rc.Stop(f"model đọc phải dùng đúng thiết lập của lượt thử 30 ảnh {rc.C1}, config có "
+                      f"{ {k: c1.get(k) for k in rc.C1} }")
     from sciverx.verifier.run_vllm import preprocess_image_readable
     out = Path(cfg["chart_readings"]["file"])
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -103,7 +108,7 @@ def main(argv: list[str] | None = None) -> int:
     env = rc.preflight(a.model)
     with out.with_suffix(".env.jsonl").open("a", encoding="utf-8") as f:
         f.write(json.dumps({"reader": reader, **env}, ensure_ascii=False) + "\n")
-    counts = read_all(items, out, reader, cfg.get("c1") or {}, lambda: rc.make_vllm(spec),
+    counts = read_all(items, out, reader, c1, lambda: rc.make_vllm(spec),
                       preprocess_image_readable)
     print(f"Xong: {out}  {dict(counts)}")
     return 0

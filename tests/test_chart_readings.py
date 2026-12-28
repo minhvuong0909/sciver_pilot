@@ -168,10 +168,12 @@ def test_main_gives_the_new_reader_white_background(full, tmp_path, monkeypatch)
     items = read_charts.list_charts(cfg)
     for k, it in enumerate(items):      # ảnh đầu trong suốt với màu ẩn đen, các ảnh khác xám đục
         Image.new("RGBA", (300, 300), (0, 0, 0, 0) if k == 0 else (90, 90, 90, 255)).save(it["path"])
-    cfg["chart_readings"]["file"] = str(tmp_path / "white.jsonl")
-    seen = []
+    cfg["c1"].update(max_chart_tokens=1536, max_rows=40)
+    cfg["chart_readings"] = {"file": str(tmp_path / "white.jsonl"), "max_chart_tokens": 3072}
+    seen, limits = [], set()
 
     def responder(r):
+        limits.add(r.max_tokens)
         seen.append(Image.open(io.BytesIO(r.images[0])).convert("L").getpixel((9, 9)))
         return CHART_ANSWER
     monkeypatch.setattr(read_charts, "load_config", lambda p: cfg)
@@ -181,6 +183,21 @@ def test_main_gives_the_new_reader_white_background(full, tmp_path, monkeypatch)
     got = sorted(seen)
     assert len(got) == len(items) >= 2 and got[-1] > 245 and all(85 < g < 95 for g in got[:-1])
     assert all(r["reader"].endswith("+white") for r in read_jsonl(tmp_path / "white.jsonl"))
+    assert limits == {3072}                                  # không phải 1536 của verifier
+    cfg["chart_readings"].pop("max_chart_tokens")            # khác lượt thử 30 ảnh → dừng
+    with pytest.raises(read_charts.rc.Stop):
+        read_charts.main(["--config", "x", "--model", "qwen3vl_32b", "--gpu-ok"])
+
+
+def test_real_config_keeps_x5ic_as_reported():
+    from sciverx.config import load_config
+    d = Path(__file__).resolve().parents[1] / "configs" / "experiments"
+    new, old = load_config(d / "x5ic_reader_t0.yaml"), load_config(d / "final_cloud_t0.yaml")
+    assert {"notes_version": 1, **old["c1"]} == new["c1"] and new["x5"] == old["x5"]
+    own = {"table_conditions", "reuse_identical"}
+    assert {k: v for k, v in new["verifier"].items() if k not in own} == {
+        k: v for k, v in old["verifier"].items() if k not in own}
+    assert new["chart_readings"]["max_chart_tokens"] == read_charts.rc.C1["max_chart_tokens"]
 
 
 def test_report_compares_new_with_old_and_fake_on_chart_claims(full):

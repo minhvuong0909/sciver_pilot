@@ -6,9 +6,10 @@
 #   X5IC_NEW   như X5IC, số liệu biểu đồ do model khác đọc (ghi chú mới)
 #   X5IC_FAKE  như X5IC_NEW, mỗi biểu đồ nhận bảng của biểu đồ thuộc bài khác, cỡ gần nhất (ghi chú giả)
 # Verifier, ảnh, ghi chú bảng, prompt đọc biểu đồ, vị trí khối ghi chú: giống nhau ở ba điều kiện X5IC*.
-# Riêng model đọc mới nhận ảnh đã sửa nền đen thành nền trắng (cùng luật IMG_WHITE); X5IC giữ cách đọc cũ của lượt đã báo
-#   cáo. Vì vậy X5IC_NEW so X5IC gộp hai thay đổi (model đọc và nền ảnh): chỉ kết luận về CHẤT LƯỢNG số liệu, không
-#   nói phần tăng là nhờ riêng model đọc. Ảnh đưa cho verifier vẫn là ảnh gốc ở mọi điều kiện.
+# X5IC giữ đúng thiết lập của lượt đã báo cáo (final_cloud_t0: ghi chú bản 1, đọc biểu đồ tối đa 1.536 token). Model đọc
+#   mới dùng thiết lập của lượt thử 30 ảnh: ảnh bị nền đen được sửa thành nền trắng (cùng luật IMG_WHITE), tối đa 3.072
+#   token. Vì vậy X5IC_NEW so X5IC gộp ba thay đổi (model đọc, nền ảnh, giới hạn token): chỉ kết luận về CHẤT LƯỢNG số
+#   liệu, không nói phần tăng là nhờ riêng model đọc. Ảnh đưa cho verifier vẫn là ảnh gốc ở mọi điều kiện.
 # Cơ sở: DePlot (Findings ACL 2023), Format Matters (AAAI 2026), ToolSciVer (arXiv 2607.16131).
 #
 # CỬA TRƯỚC KHI CHẠY (không qua thì KHÔNG chạy config này):
@@ -48,11 +49,12 @@ x5:
   max_retries: 2
   max_align_tokens: 12000
   chunk_size: 64
-c1:                          # áp cho cả ba điều kiện X5IC*
-  notes_version: 2           # dấu "~" trước giá trị số, như c1v2_cloud_t0. CẦN KHỚP lượt X5IC đã báo cáo (63,4%)
-  max_chart_tokens: 3072
+c1:                          # như final_cloud_t0 (lượt X5IC 63,4%); đối chiếu manifest.json của lượt đó trước khi chạy
+  notes_version: 1           # cách trình bày số liệu, chung cho cả ba điều kiện X5IC* (bản 2 thêm "~" trước mỗi số)
+  max_chart_tokens: 1536     # chỉ cho Qwen2.5-VL-7B đọc biểu đồ ở X5IC
   max_rows: 40
   chunk_size: 64
 chart_readings:
   file: outputs/chart_readings/x5ic_reader_t0.jsonl
+  max_chart_tokens: 3072     # chỉ cho model đọc mới; phải bằng lượt thử 30 ảnh (scripts/read_chart30.py)
   fake_seed: 2026
