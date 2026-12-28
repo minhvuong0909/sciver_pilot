@@ -206,6 +206,6 @@ def test_report_compares_new_with_old_and_fake_on_chart_claims(full):
     from sciverx.m1_prepare import work_dir
     cfg, llm, _, _ = full
     rep = build_report(_run(cfg, llm), load_gold(work_dir(cfg) / "gold.jsonl"), None)["compare"]
-    for ref in ("X5IC", "X5IC_FAKE"):
+    for ref in ("X5IC", "IMG", "X5IC_FAKE"):                 # ba cặp trong tiêu chí của x5ic_reader_t0.yaml
         assert rep[f"X5IC_NEW_vs_{ref}/pred_new/has_chart"]["t0"]["n"] >= 1
     assert "X5IC_FAKE_vs_IMG/pred_new" in rep

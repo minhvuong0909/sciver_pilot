@@ -26,11 +26,16 @@
 #   CFG=configs/experiments/x5ic_reader_t0.yaml STEP=report bash scripts/run_x1_cloud.sh
 #
 # TIÊU CHÍ (góc nhìn t0, đã trừ 78 claim trong danh sách loại):
-#   CHÍNH: "X5IC_NEW_vs_X5IC/pred_new/has_chart" (703 claim có biểu đồ). Ghi chú mới thắng khi McNemar chính xác
-#     p < 0,05 VÀ CI 95% bootstrap theo bài (1.000 lần, seed 2026) không chứa 0.
-#   KÈM 1: ".../has_chart/label=Entailed" và ".../label=Refuted": CI 95% không nằm hẳn dưới 0.
+#   CHÍNH (703 claim có biểu đồ): ghi chú mới phải tốt hơn ở CẢ HAI so sánh
+#     (a) "X5IC_NEW_vs_X5IC/pred_new/has_chart": hơn ghi chú cũ;
+#     (b) "X5IC_NEW_vs_IMG/pred_new/has_chart": hơn bản chỉ ảnh.
+#     Mỗi so sánh đạt khi Δ > 0, McNemar chính xác p < 0,05 VÀ CI 95% bootstrap theo bài (1.000 lần, seed 2026) không chứa 0.
+#     Chỉ đạt (a): số liệu mới tốt hơn số liệu cũ, CHƯA chứng minh thêm ghi chú là có lợi.
+#     Chỉ đạt (b): thêm ghi chú có lợi so với chỉ ảnh, CHƯA chứng minh là nhờ số liệu biểu đồ đọc đúng hơn.
+#     Ở claim có cả bảng, (b) gồm cả ghi chú bảng.
+#   KÈM 1: "X5IC_NEW_vs_X5IC/pred_new/has_chart/label=Entailed" và ".../label=Refuted": CI 95% không nằm hẳn dưới 0.
 #   KÈM 2: "X5IC_NEW_vs_X5IC_FAKE/pred_new/has_chart" đạt cùng ngưỡng. Không đạt thì KHÔNG được nói model dùng nội dung số liệu.
-#   PHỤ (chỉ báo): X5IC_NEW_vs_IMG, X5IC_FAKE_vs_IMG, X5IC_vs_IMG; B0; số ảnh có bảng của mỗi model.
+#   PHỤ (chỉ báo): X5IC_NEW_vs_IMG trên mọi claim và theo từng nhãn, X5IC_FAKE_vs_IMG, X5IC_vs_IMG; B0; số ảnh có bảng của mỗi model.
 #   Chênh nhỏ hơn: "chưa kết luận được". Không chỉnh gì theo kết quả lượt này. Không dùng tập test.
 base: x1_cloud_full_t0.yaml
 experiment: x5ic_reader_t0
