@@ -34,7 +34,8 @@ from sciverx.utils.io import read_json, read_jsonl, write_jsonl
 from sciverx.utils.manifest import build_manifest, find_or_make_run_id, open_run_dir, update_manifest
 from sciverx.utils.progress import ChunkLogger
 from sciverx.verifier.build_inputs import BuiltInput, build_oracle
-from sciverx.verifier.run_vllm import EngineFatal, preprocess_image, run_samples
+from sciverx.verifier.run_vllm import EngineFatal, preprocess_image, preprocess_image_white, run_samples
+from sciverx.verifier.white_background import needs_white_background
 
 
 def _tables_by_paper(cfg: dict, cond: str) -> dict[str, dict[str, TableRecord]]:
@@ -127,14 +128,30 @@ def chart_notes_for_claims(cfg: dict, claims: list[ClaimInput], locs: dict, llm,
 
 def filter_evidence_kinds(claims: list[ClaimInput], cfg: dict) -> list[ClaimInput]:
     """selection.evidence_kinds (vd [chart_only]): chỉ giữ claim thuộc các nhóm bằng chứng đã chọn.
+    selection.black_background_only: true: chỉ giữ claim có ít nhất một ảnh bằng chứng bị nền đen.
     Đọc vị trí bằng chứng (không label) từ gold.jsonl, như S-oracle."""
-    kinds = (cfg.get("selection") or {}).get("evidence_kinds")
-    if not kinds:
+    sel = cfg.get("selection") or {}
+    kinds, black_only = sel.get("evidence_kinds"), sel.get("black_background_only", False)
+    if not kinds and not black_only:
         return claims
     golds = load_gold(work_dir(cfg) / "gold.jsonl")
-    keep = [c for c in claims if evidence_kind(golds[c.claim_id]) in set(kinds)]
-    print(f"[verify] selection.evidence_kinds={list(kinds)}: {len(keep)}/{len(claims)} claim", flush=True)
+    keep = claims
+    if kinds:
+        keep = [c for c in keep if evidence_kind(golds[c.claim_id]) in set(kinds)]
+        print(f"[verify] selection.evidence_kinds={list(kinds)}: {len(keep)}/{len(claims)} claim", flush=True)
+    if black_only:
+        root, n = Path(cfg["paths"]["data_root"]), len(keep)
+        keep = [c for c in keep if any(needs_white_background(root / v["image_path"])
+                                       for v in golds[c.claim_id].visual_items)]
+        print(f"[verify] selection.black_background_only: {len(keep)}/{n} claim", flush=True)
     return keep
+
+
+def image_loader(cond: str, load_image: Callable) -> Callable:
+    """IMG_WHITE: ảnh bị nền đen đọc bằng preprocess_image_white; mọi ảnh và điều kiện khác giữ `load_image`."""
+    if cond != "IMG_WHITE":
+        return load_image
+    return lambda p: preprocess_image_white(p) if needs_white_background(p) else load_image(p)
 
 
 def build_all_inputs(cfg: dict, claims: list[ClaimInput], cond: str, llm, count: Callable[[str], int],
@@ -152,9 +169,9 @@ def build_all_inputs(cfg: dict, claims: list[ClaimInput], cond: str, llm, count:
         # X5IC = ảnh như IMG + ghi chú bảng của X5I (claim có bảng) + số liệu biểu đồ của C1 (claim có biểu đồ)
         # X5IC_NEW, X5IC_FAKE = X5IC, chỉ đổi nguồn khối số liệu biểu đồ (sciverx.chart_readings)
         both = cond == "X5IC" or cond in chart_readings.CONDITIONS
-        table_cond = "IMG" if both else {"X5": "G1", "X5I": "IMG", "C1": "IMG"}.get(cond, cond)
+        table_cond = "IMG" if both else {"X5": "G1", "X5I": "IMG", "C1": "IMG", "IMG_WHITE": "IMG"}.get(cond, cond)
         tables = (_tables_by_paper(cfg, "G1" if cond in ("X5", "X5I") or both else cond)
-                  if cond not in ("IMG", "C1") else {})
+                  if cond not in ("IMG", "C1", "IMG_WHITE") else {})
         x5 = (cfg.get("x5") or {}) if cond in ("X5", "X5I") or both else None
         if x5 is not None and vcfg.get("unified", False):
             raise ValueError("X5/X5I giữ prompt sciver_p*: không dùng cùng verifier.unified")
@@ -199,7 +216,8 @@ def build_all_inputs(cfg: dict, claims: list[ClaimInput], cond: str, llm, count:
             parts = [note_for(rec, x5) if rec is not None else "", chart_notes.get(c.claim_id, "")]
             notes = "\n\n".join(p for p in parts if p)
             b = build_oracle(c, locs[c.claim_id], paper, table_cond, tables.get(c.paper_id, {}), root,
-                             unified=vcfg.get("unified", False), notes=notes, text_bold=text_bold)
+                             unified=vcfg.get("unified", False), notes=notes, text_bold=text_bold,
+                             white_background=cond == "IMG_WHITE")
             if rec is not None:
                 b.meta.append({**{k: v for k, v in rec.items() if k not in ("claim_id", "condition", "notes")},
                                "notes_used": bool(notes)})
@@ -291,7 +309,8 @@ def run_verify(cfg: dict, args, llm=None, count: Callable[[str], int] | None = N
         done = {k: o.request_hash for k, o in prev.items() if o.status != "error" or k in give_up}
         try:
             new = run_samples(llm, inputs, samples, vcfg.get("max_tokens", 10240), run_id=run_id, system=system,
-                              setting=vcfg["setting"], table_condition=cond, load_image=load_image,
+                              setting=vcfg["setting"], table_condition=cond,
+                              load_image=image_loader(cond, load_image),
                               max_retries=vcfg.get("max_retries", 1), done=done,
                               chunk_size=vcfg.get("chunk_size", 64),
                               on_chunk=ChunkLogger(f"verify {cond}", len(inputs) * len(samples) - len(done),

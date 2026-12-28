@@ -182,3 +182,14 @@ Kế hoạch ban đầu: IMG của pipeline ở T=0 phải trùng kết luận v
 | `X5IC_FAKE` | — | Mỗi biểu đồ nhận bảng (của model mới) thuộc bài khác, cỡ gần nhất, mỗi bảng dùng một lần, seed 2026 | Đối chứng: model dùng nội dung số liệu hay chỉ phản ứng với việc có thêm chữ |
 | `verifier.reuse_identical` | Một điều kiện nền | Nhận danh sách nền theo thứ tự ưu tiên | Claim không có số liệu biểu đồ chép câu trả lời, không sinh lại |
 | Báo cáo | — | Thêm dòng `/has_chart` cho các cặp có `X5IC_NEW` | Tiêu chí chính tính trên claim có biểu đồ |
+
+## IMG_WHITE: ảnh trong suốt đặt lên nền trắng (`img_white_t0.yaml`)
+
+| Điểm | Trước | Bây giờ | Vì sao |
+|---|---|---|---|
+| Điều kiện `IMG_WHITE` | IMG và code SciVer gốc gọi `convert("RGB")`: phần trong suốt lấy màu bên dưới, thường là đen | `IMG_WHITE` = request IMG, nhưng ảnh bị ảnh hưởng được ghép lên nền trắng. IMG không đổi, vẫn khớp code gốc | Trục, số và chú giải màu đen biến mất trên nền đen; model và bước đọc biểu đồ không thể đọc được |
+| Luật chọn ảnh | — | Ít nhất 2% điểm ảnh đổi độ sáng hơn 64/255 giữa hai cách (`verifier/white_background.py`). Chỉ nhìn điểm ảnh; ngưỡng chốt trước khi chạy bằng cách xem ảnh: các ảnh dưới 2% đã xem vẫn đọc được bình thường, chỉ khác viền chữ | Ảnh gần như không đổi thì giữ nguyên byte để không thêm nhiễu T=0 |
+| `request_hash` | sha256 của file ảnh gốc | Ảnh nền trắng có hash riêng; ảnh khác giữ hash cũ | File gốc không đổi nên nếu không tách, `reuse_identical` sẽ chép nhầm câu trả lời của IMG |
+| `selection.black_background_only` | — | Chỉ giữ claim có ít nhất một ảnh bị ảnh hưởng (không đọc nhãn) | Claim khác có request giống hệt IMG, chạy thêm chỉ tốn GPU |
+
+Trên 1.075 ảnh có ở máy local: 76 ảnh bị, không có ảnh bảng nào, thuộc 77/922 claim (208 claim còn thiếu ảnh ở máy này, nên số trên máy thuê có thể cao hơn). `scripts/count_transparent_images.py` dùng luật khác (diện tích trong suốt ≥ 20%, ≥ 50% tối) nên đếm ra số khác.

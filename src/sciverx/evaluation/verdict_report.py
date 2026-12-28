@@ -25,7 +25,7 @@ from sciverx.utils.claim_list import load_claim_list  # noqa: F401  (giữ tên 
 from sciverx.utils.io import read_jsonl
 
 SEEDS = ("t1_s1", "t1_s2", "t1_s3")
-ORDER = ("B0", "IMG", "G0", "G1", "X5", "X5I", "C1", "X5IC", "X5IC_NEW", "X5IC_FAKE", "E0", "E1", "POT", "POT_NOEXEC")
+ORDER = ("B0", "IMG", "IMG_WHITE", "G0", "G1", "X5", "X5I", "C1", "X5IC", "X5IC_NEW", "X5IC_FAKE", "E0", "E1", "POT", "POT_NOEXEC")
 
 
 def load_conditions(run_dir: Path) -> dict[str, list[VerifierOutput]]:

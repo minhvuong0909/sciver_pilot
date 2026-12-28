@@ -22,12 +22,25 @@ from sciverx.llm import LLMRequest, LLMResponse
 from sciverx.schemas import VerifierOutput
 from sciverx.verifier.build_inputs import BuiltInput
 from sciverx.verifier.scoring import pred_new, pred_old, verifier_status
+from sciverx.verifier.white_background import on_white
 
 
 def preprocess_image(path: str | Path, min_size: int = 224) -> bytes:
     """Giống SciVer với Qwen2.5-VL: RGB; cạnh nào < min_size thì phóng giữ tỉ lệ; JPEG."""
     from PIL import Image
-    img = Image.open(path).convert("RGB")
+    return _to_jpeg(Image.open(path).convert("RGB"), min_size)
+
+
+def preprocess_image_white(path: str | Path, min_size: int = 224) -> bytes:
+    """Như preprocess_image nhưng phần trong suốt thành nền trắng (IMG_WHITE)."""
+    from PIL import Image
+    img = Image.open(path)
+    white = on_white(img)
+    return _to_jpeg(img.convert("RGB") if white is None else white, min_size)
+
+
+def _to_jpeg(img, min_size: int) -> bytes:
+    from PIL import Image
     if img.width < min_size or img.height < min_size:
         r = max(min_size / img.width, min_size / img.height)
         img = img.resize((int(img.width * r), int(img.height * r)), Image.BICUBIC)
