@@ -13,7 +13,9 @@
 #
 # CỬA TRƯỚC KHI CHẠY (không qua thì KHÔNG chạy config này):
 #   1. Mentor đồng ý đưa biểu đồ vào phạm vi.
-#   2. Lượt 30 ảnh (scripts/run_chart30.sh) đã chấm tay, không biết bảng nào của model nào; model mới đọc đúng hơn rõ.
+#   2. Lượt 30 ảnh (scripts/run_chart30.sh) đã chấm tay bằng scripts/grade_chart30.py: hai người chấm độc lập,
+#      không biết bảng nào của model nào. Trên 12 ảnh gọn, model mới có ít nhất 8 bảng đúng hoặc gần đúng, VÀ số ảnh chỉ
+#      model mới dùng được nhiều hơn số ảnh chỉ model cũ dùng được ít nhất 4. 18 ảnh dày đặc chỉ báo kèm.
 #   3. Người cầm máy đồng ý dùng GPU.
 #
 # Chạy (dùng prep có sẵn data/processed_full, KHÔNG chạy lại prep):

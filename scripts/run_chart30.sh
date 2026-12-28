@@ -9,12 +9,13 @@
 #   STEP=read  MODEL=qwen3vl_32b GPU_OK=1 bash scripts/run_chart30.sh
 #   STEP=read  MODEL=qwen25vl_7b GPU_OK=1 bash scripts/run_chart30.sh
 #   STEP=compare                 bash scripts/run_chart30.sh
+#   STEP=sheet                   bash scripts/run_chart30.sh   tạo phiếu chấm giấu tên model (scripts/grade_chart30.py)
 # GPU_OK=1 nghĩa là đã hỏi người cầm máy. Bị ngắt giữa chừng: chạy lại đúng lệnh, ảnh đã đọc được giữ nguyên.
 # 32B không vừa bộ nhớ: STEP=download MODEL=qwen3vl_8b, STEP=read MODEL=qwen3vl_8b, STEP=compare B=qwen3vl_8b.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-STEP=${STEP:?Đặt STEP=setup|download|check|read|compare}
+STEP=${STEP:?Đặt STEP=setup|download|check|read|compare|sheet}
 SCIVER_PY=${SCIVER_PY:-/workspace/envs/sciver/bin/python}
 Q3_ENV=${Q3_ENV:-/workspace/envs/qwen3vl}
 export HF_HOME=${HF_HOME:-/workspace/hf_cache} TOKENIZERS_PARALLELISM=false PYTHONUNBUFFERED=1 PYTHONIOENCODING=utf-8
@@ -60,6 +61,10 @@ case "$STEP" in
   compare)
     need_py "$SCIVER_PY"
     "$SCIVER_PY" "$S" compare --a "${A:-qwen25vl_7b}" --b "${B:-qwen3vl_32b}"
+    ;;
+  sheet)
+    need_py "$SCIVER_PY"
+    "$SCIVER_PY" scripts/grade_chart30.py make --old "${A:-qwen25vl_7b}" --new "${B:-qwen3vl_32b}"
     ;;
   *) echo "STEP không hợp lệ: $STEP"; exit 2;;
 esac
