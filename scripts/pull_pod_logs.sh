@@ -9,9 +9,10 @@
 #   ONCE=1                           chỉ kéo một lần rồi thoát
 #   RUN=pot_cloud_t0                 chỉ kéo lượt chạy có tên chứa chuỗi này (pod_watch.sh tự đặt theo --run)
 #
-# Mỗi lần kéo: nén trên pod (logs/, outputs/runs/ trừ verifier_requests.jsonl, các file đếm trong data/processed_tables)
+# Mỗi lần kéo: nén trên pod (logs/, outputs/runs/ trừ verifier_requests.jsonl và eval/compare/images, các file đếm trong data/processed_tables)
 # rồi giải nén vào <thư_mục_đích>/latest (ghi đè bản trước), và giữ một bản theo giờ trong <thư_mục_đích>/snapshots
 # mỗi 10 lần kéo. Chỉ ĐỌC trên pod, không xóa hay sửa gì ở đó. Mất kết nối thì thử lại ở lần sau.
+# Ảnh của bộ so sánh (eval/compare/images, khoảng 200 MB) không kéo mỗi phút: tải một lần theo dòng nhắc in lúc dừng.
 # Dừng: Ctrl+C.
 set -uo pipefail
 if [ -d /workspace ] && [ -z "${ALLOW_ON_POD:-}" ]; then
@@ -25,14 +26,19 @@ SSH=(ssh -p "$PORT" -i "$KEY" -o BatchMode=yes -o ConnectTimeout=15 -o ServerAli
      -o StrictHostKeyChecking=accept-new "root@$IP")
 mkdir -p "$DEST/latest" "$DEST/snapshots"
 rm -f "$DEST"/.pull_*.tgz                      # bản dở của lần chạy trước
+remind() {
+  echo "[pull] TRƯỚC KHI XÓA POD: chạy STEP=report trên pod (ghi chú đã đưa verifier được lưu vào eval/compare/), rồi tải thư mục ảnh một lần:"
+  echo "  scp -P $PORT -i $KEY -r root@$IP:$REMOTE/outputs/runs/<run_id>/eval/compare/images $DEST/latest/outputs/runs/<run_id>/eval/compare/"
+}
+trap remind EXIT
 n=0
 while true; do
   n=$((n + 1))
   ts=$(date '+%Y%m%d_%H%M%S')
   tmp="$DEST/.pull_$ts.tgz"
   # chỉ các đường dẫn đang có; tar đọc từ thư mục repo trên pod
-  # chỉ lượt chạy khớp RUN (mặc định mọi lượt), bỏ verifier_requests.jsonl (prompt đầy đủ, rất nặng)
-  if "${SSH[@]}" "cd '$REMOTE' && tar -czf - --ignore-failed-read --exclude='*verifier_requests.jsonl' \
+  # chỉ lượt chạy khớp RUN (mặc định mọi lượt), bỏ verifier_requests.jsonl (prompt đầy đủ, rất nặng) và ảnh so sánh
+  if "${SSH[@]}" "cd '$REMOTE' && tar -czf - --ignore-failed-read --exclude='*verifier_requests.jsonl' --exclude='*/eval/compare/images' \
         \$(ls -d logs outputs/runs/*${RUN:-}* data/processed_tables/validation/pot_coverage.json \
         data/processed_tables/validation/transparent_images.json 2>/dev/null)" > "$tmp" 2>"$DEST/.pull_err.txt" \
         && [ -s "$tmp" ]; then

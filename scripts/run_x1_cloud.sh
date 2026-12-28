@@ -131,6 +131,11 @@ case "$STEP" in
     python -m sciverx b0-import --config "$CFG" || exit 1
     python -m sciverx report --config "$CFG" || exit 1
     echo "Kết quả: $(run_dir "$CFG")/eval/verdict_report.md, mục 3 (G1_vs_B0, G1_vs_IMG)"
+    if python -c "import sys; from sciverx.config import load_config; sys.exit('X5IC_FIX' not in load_config(sys.argv[1])['verifier']['table_conditions'])" "$CFG"; then
+      step "Bộ so sánh từng claim và từng biểu đồ (CPU)"
+      python -m sciverx compare-log --config "$CFG" \
+        || echo "CẢNH BÁO: compare-log lỗi; báo cáo ở trên vẫn dùng được. Chạy lại riêng: python -m sciverx compare-log --config $CFG"
+    fi
     ;;
   *) echo "STEP không hợp lệ: $STEP"; exit 2 ;;
 esac

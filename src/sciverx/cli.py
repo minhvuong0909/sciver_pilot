@@ -39,6 +39,7 @@ STAGES: dict[str, str] = {
     "parity-check": "sciverx.verifier.parity:run",
     "evaluate": "sciverx.evaluation.report:run_evaluate",
     "report": "sciverx.evaluation.report:run_report",
+    "compare-log": "sciverx.evaluation.compare_log:run",
     "annotate-export": "sciverx.annotation.export_tasks:run",
     "annotate-import": "sciverx.annotation.import_labels:run",
 }
@@ -76,6 +77,11 @@ def build_parser() -> argparse.ArgumentParser:
                              "Dùng cho chạy thử có chọn lọc (vd claim ảnh lớn); có run_id riêng")
     parser.add_argument("--conditions", default=None,
                         help="Chỉ chạy các điều kiện bảng này (vd G1 hoặc G1,IMG), vẫn cùng run_id với lượt chạy đầy đủ")
+    # Hai tham số dưới KHÔNG đi vào cấu hình: thêm khóa cấu hình sẽ đổi run_id
+    parser.add_argument("--run-dir", default=None,
+                        help="Chỉ cho stage compare-log: thư mục lượt chạy (mặc định tìm theo cấu hình)")
+    parser.add_argument("--white-run", default=None,
+                        help="Chỉ cho stage compare-log: thư mục lượt img_white_t0, để so IMG với IMG_WHITE của lượt đó")
     parser.add_argument("--structure-only", action="store_true",
                         help="Chỉ cho stage audit: kiểm tên trường và kiểu dữ liệu, không in giá trị")
     return parser
