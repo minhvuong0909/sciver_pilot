@@ -6,6 +6,9 @@
 #   X5IC_NEW   như X5IC, số liệu biểu đồ do model khác đọc (ghi chú mới)
 #   X5IC_FAKE  như X5IC_NEW, mỗi biểu đồ nhận bảng của biểu đồ thuộc bài khác, cỡ gần nhất (ghi chú giả)
 # Verifier, ảnh, ghi chú bảng, prompt đọc biểu đồ, vị trí khối ghi chú: giống nhau ở ba điều kiện X5IC*.
+# Riêng model đọc mới nhận ảnh đã sửa nền đen thành nền trắng (cùng luật IMG_WHITE); X5IC giữ cách đọc cũ của lượt đã báo
+#   cáo. Vì vậy X5IC_NEW so X5IC gộp hai thay đổi (model đọc và nền ảnh): chỉ kết luận về CHẤT LƯỢNG số liệu, không
+#   nói phần tăng là nhờ riêng model đọc. Ảnh đưa cho verifier vẫn là ảnh gốc ở mọi điều kiện.
 # Cơ sở: DePlot (Findings ACL 2023), Format Matters (AAAI 2026), ToolSciVer (arXiv 2607.16131).
 #
 # CỬA TRƯỚC KHI CHẠY (không qua thì KHÔNG chạy config này):

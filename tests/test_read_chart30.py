@@ -61,7 +61,22 @@ def test_both_models_get_identical_inputs_without_claims(ds):
     assert "SECRET" not in repr([r.prompt for r in fa.seen]) and "claim_ids" not in json.dumps(index)
     assert "Figure 2" in fa.seen[0].prompt                          # ảnh lớn nhất trước
     res = rc.compare(out, index, A, B)
-    assert res["groups"]["tất cả"][A]["ok"] == 3 and res["dark_background"] == [3]
+    assert res["groups"]["tất cả"][A]["ok"] == 3 and res["white_background"] == [3]
+
+
+def test_both_models_see_transparent_chart_on_white(ds):
+    _, out, index, _ = ds
+    im = Image.open(out / "inputs" / "03.jpg").convert("L")
+    assert min(im.getdata()) > 245 and index["items"][2]["white_background"] is True
+    assert [i["white_background"] for i in index["items"][:2]] == [False, False]
+
+
+def test_inputs_made_before_white_background_are_refused(ds):
+    data, out, index, key = ds
+    old = {k: v for k, v in index.items() if k != "background_rule"}
+    (out / "inputs" / "index.json").write_text(json.dumps(old), encoding="utf-8")
+    with pytest.raises(rc.Stop):
+        rc.prepare(data, out, key, 3)
 
 
 def test_changed_data_or_image_is_refused(ds):

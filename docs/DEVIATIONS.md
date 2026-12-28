@@ -178,6 +178,7 @@ Kế hoạch ban đầu: IMG của pipeline ở T=0 phải trùng kết luận v
 | Điểm | X5IC | Bây giờ | Vì sao |
 |---|---|---|---|
 | `X5IC_NEW` | Verifier (Qwen2.5-VL-7B) tự đọc biểu đồ | Model khác đọc trước (`scripts/read_charts.py`), nạp từ `chart_readings.file`; verifier, ghi chú bảng, prompt và vị trí khối giữ nguyên | Tách riêng tác dụng của chất lượng số liệu |
+| Ảnh đưa cho model đọc | `convert("RGB")` như code gốc, ảnh trong suốt thành nền đen | Lượt thử 30 ảnh (cả hai model) và `X5IC_NEW`: ảnh bị nền đen được đặt lên nền trắng, cùng luật `IMG_WHITE`. X5IC giữ cách cũ; ảnh cho verifier không đổi | Trục và chữ phải nhìn thấy thì mới so được khả năng đọc. X5IC_NEW so X5IC vì vậy gộp hai thay đổi: model đọc và nền ảnh |
 | Ảnh đọc hỏng | Không chèn gì | Như cũ; verifier không đọc lại. File thiếu ảnh, trộn model, hoặc đổi giữa hai lần chạy thì dừng | Không trộn hai nguồn số liệu |
 | `X5IC_FAKE` | — | Mỗi biểu đồ nhận bảng (của model mới) thuộc bài khác, cỡ gần nhất, mỗi bảng dùng một lần, seed 2026 | Đối chứng: model dùng nội dung số liệu hay chỉ phản ứng với việc có thêm chữ |
 | `verifier.reuse_identical` | Một điều kiện nền | Nhận danh sách nền theo thứ tự ưu tiên | Claim không có số liệu biểu đồ chép câu trả lời, không sinh lại |

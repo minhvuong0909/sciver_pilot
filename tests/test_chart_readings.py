@@ -161,6 +161,28 @@ def test_read_all_resumes_and_refuses_another_model(full, tmp_path):
         read_charts.read_all(items, out, "Another/Model@1", {}, client, lambda p: b"")
 
 
+def test_main_gives_the_new_reader_white_background(full, tmp_path, monkeypatch):
+    import io
+    from PIL import Image
+    cfg, _, _, _ = full
+    items = read_charts.list_charts(cfg)
+    for k, it in enumerate(items):      # ảnh đầu trong suốt với màu ẩn đen, các ảnh khác xám đục
+        Image.new("RGBA", (300, 300), (0, 0, 0, 0) if k == 0 else (90, 90, 90, 255)).save(it["path"])
+    cfg["chart_readings"]["file"] = str(tmp_path / "white.jsonl")
+    seen = []
+
+    def responder(r):
+        seen.append(Image.open(io.BytesIO(r.images[0])).convert("L").getpixel((9, 9)))
+        return CHART_ANSWER
+    monkeypatch.setattr(read_charts, "load_config", lambda p: cfg)
+    monkeypatch.setattr(read_charts.rc, "preflight", lambda m: {})
+    monkeypatch.setattr(read_charts.rc, "make_vllm", lambda s: ScriptedLLM(responder=responder))
+    assert read_charts.main(["--config", "x", "--model", "qwen3vl_32b", "--gpu-ok"]) == 0
+    got = sorted(seen)
+    assert len(got) == len(items) >= 2 and got[-1] > 245 and all(85 < g < 95 for g in got[:-1])
+    assert all(r["reader"].endswith("+white") for r in read_jsonl(tmp_path / "white.jsonl"))
+
+
 def test_report_compares_new_with_old_and_fake_on_chart_claims(full):
     from sciverx.evaluation.gold_access import load_gold
     from sciverx.evaluation.verdict_report import build_report

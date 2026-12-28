@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Cho Qwen2.5-VL-7B và Qwen3-VL-32B đọc cùng 30 biểu đồ trên Pod A40. Chi tiết: scripts/read_chart30.py.
+# Cần đúng nhánh có sciverx/verifier/white_background.py (ảnh bị nền đen được đặt lên nền trắng cho cả hai model).
 # Trước đó: giải nén chart30.zip vào outputs/ (phải có outputs/chart30/data.jsonl).
 #
 #   STEP=setup                   bash scripts/run_chart30.sh   tạo môi trường MỚI cho Qwen3-VL (không đụng môi trường cũ)
@@ -49,7 +50,7 @@ case "$STEP" in
     "$PY" "$S" download --model "$M"
     ;;
   check)
-    need_py "$SCIVER_PY"          # môi trường của pipeline, để ảnh JPEG giống hệt lúc chạy pipeline
+    need_py "$SCIVER_PY"          # môi trường của pipeline: cùng bản Pillow tạo JPEG
     "$SCIVER_PY" "$S" prepare
     ;;
   read)

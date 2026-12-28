@@ -2,7 +2,8 @@
 hướng "đổi model đọc biểu đồ", không phải lượt chấm claim: script không đọc claim, không đọc nhãn.
 
 Ba lệnh con (chạy qua scripts/run_chart30.sh trên Pod):
-  prepare   kiểm bộ 30 ảnh và đổi sang JPEG đúng như pipeline, MỘT lần, để hai model nhận cùng từng byte ảnh
+  prepare   kiểm bộ 30 ảnh và đổi sang JPEG như pipeline, MỘT lần, để hai model nhận cùng từng byte ảnh. Riêng ảnh
+            trong suốt bị pipeline đổi thành nền đen được đặt lên nền trắng (cùng luật IMG_WHITE)
   read      một model đọc 30 ảnh (T=0, từng ảnh một, ảnh lớn nhất trước để thiếu bộ nhớ thì biết ngay)
   compare   kiểm hai lượt có so được với nhau không, rồi đếm số bảng đúng định dạng
 
@@ -85,34 +86,30 @@ def load_rows(data: Path, expect_sha: str = DATA_SHA256, n: int = N_IMAGES) -> l
     return [{k: r[k] for k in ("id", "image", "caption", "group", "size")} for r in rows]
 
 
-def hidden_dark(path: Path) -> bool:
-    """Ảnh nền trong suốt mà pipeline đổi thành nền tối (chữ đen trên nền đen): cả hai model đều khó đọc."""
-    from PIL import Image
-    with Image.open(path) as im:
-        rgba = im.convert("RGBA").resize((200, 200), Image.NEAREST)
-    px = [rgba.getpixel((x, y)) for x in range(200) for y in range(200)]
-    clear = [p for p in px if p[3] < 128]
-    return len(clear) > 0.05 * len(px) and sum(sum(p[:3]) for p in clear) / (3 * len(clear)) < 64
-
-
 def prepare(data: Path, out: Path, expect_sha: str = DATA_SHA256, n: int = N_IMAGES) -> dict:
-    """Tạo out/inputs/NN.jpg bằng đúng hàm của pipeline. Đã có thì chỉ kiểm lại, không ghi đè."""
-    from sciverx.verifier.run_vllm import preprocess_image
+    """Tạo out/inputs/NN.jpg bằng hàm của pipeline. Đã có thì chỉ kiểm lại, không ghi đè."""
+    from sciverx.verifier.run_vllm import preprocess_image_readable
+    from sciverx.verifier.white_background import needs_white_background
     rows, d = load_rows(data, expect_sha, n), out / "inputs"
     if (d / "index.json").is_file():
         return check_inputs(out, rows)
     d.mkdir(parents=True, exist_ok=True)
     items = []
     for r in rows:
-        jpg = preprocess_image(data / r["image"])
+        jpg = preprocess_image_readable(data / r["image"])
         (d / f"{r['id']:02d}.jpg").write_bytes(jpg)
         items.append({**r, "jpg": f"{r['id']:02d}.jpg", "jpg_sha256": sha(jpg),
-                      "dark_background": hidden_dark(data / r["image"])})
-    index = {"data_sha256": expect_sha, "pillow": md.version("pillow"), "items": items}
+                      "white_background": needs_white_background(data / r["image"])})
+    index = {"data_sha256": expect_sha, "background_rule": background_rule(), "pillow": md.version("pillow"), "items": items}
     tmp = d / "index.json.tmp"
     tmp.write_text(json.dumps(index, ensure_ascii=False, indent=1), encoding="utf-8")
     tmp.replace(d / "index.json")              # ghi sau cùng: có index.json tức là đã đủ ảnh
     return check_inputs(out, rows)
+
+
+def background_rule() -> list[float]:
+    from sciverx.verifier.white_background import WHITE_LUMA_DIFF, WHITE_MIN_CHANGED
+    return [WHITE_LUMA_DIFF, WHITE_MIN_CHANGED]
 
 
 def check_inputs(out: Path, rows: list[dict]) -> dict:
@@ -120,6 +117,8 @@ def check_inputs(out: Path, rows: list[dict]) -> dict:
     if not (d / "index.json").is_file():
         raise Stop(f"chưa có {d}; chạy bước prepare trước")
     index = json.loads((d / "index.json").read_text(encoding="utf-8"))
+    if index.get("background_rule") != background_rule():
+        raise Stop(f"{d} được tạo trước khi có nền trắng, hoặc với luật khác; đổi tên thư mục này rồi chạy lại prepare")
     if [{k: it[k] for k in r} for it, r in zip(index["items"], rows)] != rows or len(index["items"]) != len(rows):
         raise Stop(f"{d}/index.json không khớp bộ dữ liệu")
     for it in index["items"]:
@@ -251,7 +250,7 @@ def compare(out: Path, index: dict, a: str, b: str) -> dict:
         raise Stop(f"hai lượt không cùng điều kiện: {', '.join(diff) or 'inputs_sha256'}")
     groups = {"tất cả": index["items"], **{g: [i for i in index["items"] if i["group"] == g] for g in ("gon", "day_dac")}}
     res = {"models": {a: ma["lock"]["model"], b: mb["lock"]["model"]}, "groups": {}, "per_image": [],
-           "dark_background": [i["id"] for i in index["items"] if i["dark_background"]]}
+           "white_background": [i["id"] for i in index["items"] if i["white_background"]]}
     for g, items in groups.items():
         res["groups"][g] = {"n": len(items)}
         for m, r in ((a, ra), (b, rb)):
@@ -267,8 +266,8 @@ def compare(out: Path, index: dict, a: str, b: str) -> dict:
     for m in (a, b):
         t = res["groups"]["tất cả"][m]
         print(f"  {m} không dùng được: {t['truncated']} bị cắt, {t['no_number']} không có số, {t['parse_error']} không ra bảng")
-    if res["dark_background"]:
-        print(f"Ảnh nền trong suốt bị pipeline đổi thành nền tối: {res['dark_background']} (khó đọc với cả hai model)")
+    if res["white_background"]:
+        print(f"Ảnh được đặt lên nền trắng cho cả hai model: {res['white_background']}")
     print("Bước sau: người chấm từng bảng với ảnh gốc, không biết bảng nào của model nào.")
     return res
 
@@ -342,7 +341,7 @@ def main(argv: list[str] | None = None) -> int:
         index = prepare(a.data, a.out)
         lock_of("qwen25vl_7b", index)
         print(f"Đủ {len(index['items'])} ảnh, đầu vào {inputs_sha(index)[:16]}…, "
-              f"nền tối: {[i['id'] for i in index['items'] if i['dark_background']]}")
+              f"đặt lên nền trắng: {[i['id'] for i in index['items'] if i['white_background']]}")
         return 0
     index = check_inputs(a.out, load_rows(a.data))
     if a.cmd == "compare":
