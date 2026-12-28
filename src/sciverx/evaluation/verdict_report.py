@@ -25,7 +25,7 @@ from sciverx.utils.claim_list import load_claim_list  # noqa: F401  (giữ tên 
 from sciverx.utils.io import read_jsonl
 
 SEEDS = ("t1_s1", "t1_s2", "t1_s3")
-ORDER = ("B0", "IMG", "G0", "G1", "X5", "X5I", "C1", "X5IC", "E0", "E1", "POT", "POT_NOEXEC")
+ORDER = ("B0", "IMG", "G0", "G1", "X5", "X5I", "C1", "X5IC", "X5IC_NEW", "X5IC_FAKE", "E0", "E1", "POT", "POT_NOEXEC")
 
 
 def load_conditions(run_dir: Path) -> dict[str, list[VerifierOutput]]:
@@ -158,6 +158,9 @@ def build_report(run_dir: Path, golds: dict[str, GoldInfo], paper_of: dict[str, 
         pairs.append(("X5IC", "IMG"))                # chỉ khác hai khối ghi chú (bảng + biểu đồ)
     if reference != "X5" and {"X5I", "X5"} <= set(conds):
         pairs.append(("X5I", "X5"))                  # cùng ghi chú, chỉ khác bảng ảnh hay chữ
+    for ref in ("X5IC", "X5IC_FAKE"):
+        if reference != ref and {"X5IC_NEW", ref} <= set(conds):
+            pairs.append(("X5IC_NEW", ref))          # chỉ khác nguồn số liệu biểu đồ (model đọc cũ / bảng của biểu đồ khác)
     kinds = sorted({evidence_kind(golds[o.claim_id]) for outs in conds.values() for o in outs})
     for name, ref in pairs:
         for use in ("pred_new", "pred_old"):
@@ -172,6 +175,12 @@ def build_report(run_dir: Path, golds: dict[str, GoldInfo], paper_of: dict[str, 
                     if declared:   # cùng nhóm, không loại claim nào (bảng chữ hỏng là lỗi của chính G1)
                         rep["compare"][f"{key}/{k}/all_claims"] = compare(a, b, golds, paper_of, use,
                                                                           n_boot=n_boot, exclude=excl)
+            if use == "pred_new" and "X5IC_NEW" in (name, ref):   # chỉ claim có biểu đồ: nhóm mà nguồn số liệu tác động tới
+                for lab, want in (("", (True, False)), ("/label=Entailed", (True,)), ("/label=Refuted", (False,))):
+                    a, b = ([o for o in conds[c] if golds[o.claim_id].label in want
+                             and evidence_kind(golds[o.claim_id]) in ("chart_only", "table+chart")] for c in (ref, name))
+                    rep["compare"][f"{key}/has_chart{lab}"] = compare(a, b, golds, paper_of, use,
+                                                                      n_boot=n_boot, exclude=excl, prereg=prereg)
             if use == "pred_new":   # điều kiện kèm của tiêu chí: không tụt có ý nghĩa ở claim đúng / claim sai
                 for lab, want in (("Entailed", True), ("Refuted", False)):
                     a, b = ([o for o in conds[c] if golds[o.claim_id].label is want] for c in (ref, name))

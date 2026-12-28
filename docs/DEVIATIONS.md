@@ -172,3 +172,13 @@ Kế hoạch ban đầu: IMG của pipeline ở T=0 phải trùng kết luận v
 - Chia 515 claim theo bài thành hai nửa, chốt TRƯỚC khi xem nhãn từng claim (`scripts/half_check.py`, 13:20 UTC). Chẩn đoán chỉ trên nửa A (250 claim): Entailed nửa A không tụt (67,7 → 70,7); trong 17 claim đúng bị bác có các trường hợp model coi giá trị đọc xấp xỉ là mâu thuẫn với số của claim. Bảng trông bịa không phải nguyên nhân (bỏ chúng chỉ làm mất claim sai được bắt), nên không lọc bảng.
 - Bản 2: `c1.notes_version: 2` thêm "~" trước mỗi giá trị số; `c1.max_chart_tokens: 3072` đọc lại 70 ảnh bị cắt; `c1.reuse_cache` dùng lại bảng của lượt trước cho ảnh khác (cùng prompt đọc biểu đồ, T=0, không thấy claim). Prompt SciVer và prompt đọc biểu đồ không đổi.
 - Kiểm trên nửa B (265 claim) theo tiêu chí trong config. Nửa A đã bị xem nên số trên nửa A và cả 515 claim chỉ là tham khảo.
+
+## Đổi model đọc biểu đồ và ghi chú giả (`x5ic_reader_t0.yaml`)
+
+| Điểm | X5IC | Bây giờ | Vì sao |
+|---|---|---|---|
+| `X5IC_NEW` | Verifier (Qwen2.5-VL-7B) tự đọc biểu đồ | Model khác đọc trước (`scripts/read_charts.py`), nạp từ `chart_readings.file`; verifier, ghi chú bảng, prompt và vị trí khối giữ nguyên | Tách riêng tác dụng của chất lượng số liệu |
+| Ảnh đọc hỏng | Không chèn gì | Như cũ; verifier không đọc lại. File thiếu ảnh, trộn model, hoặc đổi giữa hai lần chạy thì dừng | Không trộn hai nguồn số liệu |
+| `X5IC_FAKE` | — | Mỗi biểu đồ nhận bảng (của model mới) thuộc bài khác, cỡ gần nhất, mỗi bảng dùng một lần, seed 2026 | Đối chứng: model dùng nội dung số liệu hay chỉ phản ứng với việc có thêm chữ |
+| `verifier.reuse_identical` | Một điều kiện nền | Nhận danh sách nền theo thứ tự ưu tiên | Claim không có số liệu biểu đồ chép câu trả lời, không sinh lại |
+| Báo cáo | — | Thêm dòng `/has_chart` cho các cặp có `X5IC_NEW` | Tiêu chí chính tính trên claim có biểu đồ |

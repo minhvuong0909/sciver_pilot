@@ -18,6 +18,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Callable
 
+from sciverx import chart_readings
 from sciverx.chart_assist import CHART_PROMPT_VERSION, extract_charts, render_chart_notes
 from sciverx.data.loader import load_paper
 from sciverx.evaluation.gold_access import load_gold
@@ -63,9 +64,32 @@ def assist_cache_path(run_dir: Path, cond: str) -> Path:
     """X5 và X5I dùng chung một file kết quả M4/M5 (M4 chạy một lần cho cả hai); C1 lưu bảng đọc từ biểu đồ."""
     if cond == "C1":
         return run_dir / "C1" / "chart_assist.jsonl"
-    if cond == "X5IC":   # M4/M5 ở x5_assist.jsonl, biểu đồ ở chart_assist.jsonl cùng thư mục
+    if cond == "X5IC" or cond in chart_readings.CONDITIONS:
+        # M4/M5 ở x5_assist.jsonl (chung cho X5IC, X5IC_NEW, X5IC_FAKE: cùng ghi chú bảng), biểu đồ ở chart_assist.jsonl
         return run_dir / "X5IC" / "x5_assist.jsonl"
     return run_dir / ("X5" if cond in ("X5", "X5I") else cond) / "x5_assist.jsonl"
+
+
+def chart_images(root: Path, claims: list[ClaimInput], locs: dict) -> list[dict]:
+    """Mỗi ẢNH biểu đồ bằng chứng một dòng (image_path, paper_id, item_id), theo thứ tự claim. Không chứa claim."""
+    out: dict[str, dict] = {}
+    for c in claims:
+        for v in locs[c.claim_id].visual_items:
+            if v["item_type"] != "table":
+                out.setdefault(v["image_path"], {"image_path": v["image_path"], "paper_id": c.paper_id,
+                                                 "item_id": v["item_id"]})
+    return list(out.values())
+
+
+def chart_caption(root: Path, item: dict) -> str:
+    paper = load_paper(root, f"papers/{item['paper_id']}.json")
+    return paper.get("image_paths", {}).get(item["item_id"], {}).get("caption", "")
+
+
+def notes_from_tables(claims: list[ClaimInput], locs: dict, tables: dict[str, str], version: int) -> dict[str, str]:
+    return {c.claim_id: render_chart_notes([(k, tables.get(v["image_path"], ""))
+                                            for k, v in enumerate(locs[c.claim_id].visual_items, 1)
+                                            if v["item_type"] != "table"], version) for c in claims}
 
 
 def chart_notes_for_claims(cfg: dict, claims: list[ClaimInput], locs: dict, llm, cache: Path | None,
@@ -85,17 +109,8 @@ def chart_notes_for_claims(cfg: dict, claims: list[ClaimInput], locs: dict, llm,
                 if r.get("chart_prompt") == CHART_PROMPT_VERSION and r.get("status") != "truncated"}
     if cache is not None and cache.exists():
         done.update({r["image_path"]: r for r in read_jsonl(cache) if r.get("chart_prompt") == CHART_PROMPT_VERSION})
-    todo, seen = [], set()
-    for c in claims:
-        paper = None
-        for v in locs[c.claim_id].visual_items:
-            key = v["image_path"]
-            if v["item_type"] == "table" or key in done or key in seen:
-                continue
-            paper = paper or load_paper(root, f"papers/{c.paper_id}.json")
-            cap = paper.get("image_paths", {}).get(v["item_id"], {}).get("caption", "")
-            todo.append((key, str(root / key), cap))
-            seen.add(key)
+    todo = [(it["image_path"], str(root / it["image_path"]), chart_caption(root, it))
+            for it in chart_images(root, claims, locs) if it["image_path"] not in done]
     if todo and llm is None:   # count-tokens: không có model, không có số liệu biểu đồ
         print(f"[c1] không có model: {len(todo)} ảnh biểu đồ chưa đọc, tính như IMG", flush=True)
         todo = []
@@ -106,13 +121,8 @@ def chart_notes_for_claims(cfg: dict, claims: list[ClaimInput], locs: dict, llm,
             append_jsonl(cache, recs)
         done.update({r["image_path"]: r for r in recs})
         print(f"[c1] đọc biểu đồ {min(i + step, len(todo))}/{len(todo)} ảnh", flush=True)
-    out = {}
-    for c in claims:
-        items = locs[c.claim_id].visual_items
-        tabs = [(k, (done.get(v["image_path"]) or {}).get("table", "")) for k, v in enumerate(items, 1)
-                if v["item_type"] != "table"]
-        out[c.claim_id] = render_chart_notes(tabs, int(c1.get("notes_version", 1)))
-    return out
+    return notes_from_tables(claims, locs, {k: r.get("table", "") for k, r in done.items()},
+                             int(c1.get("notes_version", 1)))
 
 
 def filter_evidence_kinds(claims: list[ClaimInput], cfg: dict) -> list[ClaimInput]:
@@ -140,10 +150,12 @@ def build_all_inputs(cfg: dict, claims: list[ClaimInput], cond: str, llm, count:
         # X5 = bảng chữ G1 + khối ghi chú M4/M5 (sciverx.oracle_assist); X5I = ảnh bảng (như IMG) + cùng
         # khối ghi chú; IMG = ảnh bảng. M4 luôn chọn ô trên bảng chữ G1 (X5 và X5I dùng chung kết quả).
         # X5IC = ảnh như IMG + ghi chú bảng của X5I (claim có bảng) + số liệu biểu đồ của C1 (claim có biểu đồ)
-        table_cond = {"X5": "G1", "X5I": "IMG", "C1": "IMG", "X5IC": "IMG"}.get(cond, cond)
-        tables = (_tables_by_paper(cfg, "G1" if cond in ("X5", "X5I", "X5IC") else cond)
+        # X5IC_NEW, X5IC_FAKE = X5IC, chỉ đổi nguồn khối số liệu biểu đồ (sciverx.chart_readings)
+        both = cond == "X5IC" or cond in chart_readings.CONDITIONS
+        table_cond = "IMG" if both else {"X5": "G1", "X5I": "IMG", "C1": "IMG"}.get(cond, cond)
+        tables = (_tables_by_paper(cfg, "G1" if cond in ("X5", "X5I") or both else cond)
                   if cond not in ("IMG", "C1") else {})
-        x5 = (cfg.get("x5") or {}) if cond in ("X5", "X5I", "X5IC") else None
+        x5 = (cfg.get("x5") or {}) if cond in ("X5", "X5I") or both else None
         if x5 is not None and vcfg.get("unified", False):
             raise ValueError("X5/X5I giữ prompt sciver_p*: không dùng cùng verifier.unified")
         notes_of: dict[str, dict] = {}
@@ -174,6 +186,12 @@ def build_all_inputs(cfg: dict, claims: list[ClaimInput], cond: str, llm, count:
                        else assist_cache)
         chart_notes = (chart_notes_for_claims(cfg, claims, locs, llm, chart_cache, load_image)
                        if cond in ("C1", "X5IC") else {})
+        if cond in chart_readings.CONDITIONS:
+            images = [(it["image_path"], it["paper_id"]) for it in chart_images(Path(root), claims, locs)]
+            lock_dir = assist_cache.parent.parent / cond if assist_cache is not None else None
+            read, info = chart_readings.chart_tables(cond, cfg, images, vcfg.get("model"), lock_dir)
+            chart_notes = notes_from_tables(claims, locs, read, int((cfg.get("c1") or {}).get("notes_version", 1)))
+            print(f"[{cond}] {info['n_tables']}/{info['n_images']} ảnh có bảng, model đọc {info['reader']}", flush=True)
         text_bold = bool(vcfg.get("text_bold", False))
         for c in claims:
             paper = load_paper(root, f"papers/{c.paper_id}.json")
@@ -257,8 +275,8 @@ def run_verify(cfg: dict, args, llm=None, count: Callable[[str], int] | None = N
         if packages:
             write_jsonl(run_dir / cond / "packages.jsonl", packages)
         out_path = run_dir / cond / "verifier_outputs.jsonl"
-        base = (vcfg.get("reuse_identical") or {}).get(cond)
-        if base:
+        bases = (vcfg.get("reuse_identical") or {}).get(cond) or []
+        for base in [bases] if isinstance(bases, str) else bases:   # nhiều nền: nền đứng trước được ưu tiên
             # Request giống hệt điều kiện nền (vd X5I không có ghi chú = IMG): chép câu trả lời của nền
             # thay vì sinh lại; ở T=0 sinh lại chỉ thêm nhiễu (khoảng 16% claim tự đổi kết luận).
             copies = reuse_identical_outputs(inputs, load_previous_outputs(run_dir / base / "verifier_outputs.jsonl"),

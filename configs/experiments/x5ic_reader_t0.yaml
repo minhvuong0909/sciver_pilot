@@ -1,0 +1,53 @@
+# Đổi model ĐỌC BIỂU ĐỒ, trên đủ 1.000 claim val, T=0. Tiêu chí CHỐT trước mọi lượt chạy của config này.
+# Câu hỏi: số liệu biểu đồ đọc đúng hơn có làm Qwen2.5-VL-7B kết luận đúng hơn không, và model có dùng NỘI DUNG
+# số liệu hay chỉ khắt khe hơn vì thấy thêm chữ?
+#   IMG        ảnh và prompt gốc SciVer, không ghi chú
+#   X5IC       IMG + ghi chú bảng + số liệu biểu đồ do Qwen2.5-VL-7B đọc (ghi chú cũ)
+#   X5IC_NEW   như X5IC, số liệu biểu đồ do model khác đọc (ghi chú mới)
+#   X5IC_FAKE  như X5IC_NEW, mỗi biểu đồ nhận bảng của biểu đồ thuộc bài khác, cỡ gần nhất (ghi chú giả)
+# Verifier, ảnh, ghi chú bảng, prompt đọc biểu đồ, vị trí khối ghi chú: giống nhau ở ba điều kiện X5IC*.
+# Cơ sở: DePlot (Findings ACL 2023), Format Matters (AAAI 2026), ToolSciVer (arXiv 2607.16131).
+#
+# CỬA TRƯỚC KHI CHẠY (không qua thì KHÔNG chạy config này):
+#   1. Mentor đồng ý đưa biểu đồ vào phạm vi.
+#   2. Lượt 30 ảnh (scripts/run_chart30.sh) đã chấm tay, không biết bảng nào của model nào; model mới đọc đúng hơn rõ.
+#   3. Người cầm máy đồng ý dùng GPU.
+#
+# Chạy (dùng prep có sẵn data/processed_full, KHÔNG chạy lại prep):
+#   HF_HUB_OFFLINE=1 /workspace/envs/qwen3vl/bin/python scripts/read_charts.py --config <config này> --model qwen3vl_32b --gpu-ok
+#   CFG=configs/experiments/x5ic_reader_t0.yaml STEP=check  bash scripts/run_x1_cloud.sh
+#   CFG=configs/experiments/x5ic_reader_t0.yaml STEP=g1     bash scripts/run_x1_cloud.sh
+#   CFG=configs/experiments/x5ic_reader_t0.yaml STEP=report bash scripts/run_x1_cloud.sh
+#
+# TIÊU CHÍ (góc nhìn t0, đã trừ 78 claim trong danh sách loại):
+#   CHÍNH: "X5IC_NEW_vs_X5IC/pred_new/has_chart" (703 claim có biểu đồ). Ghi chú mới thắng khi McNemar chính xác
+#     p < 0,05 VÀ CI 95% bootstrap theo bài (1.000 lần, seed 2026) không chứa 0.
+#   KÈM 1: ".../has_chart/label=Entailed" và ".../label=Refuted": CI 95% không nằm hẳn dưới 0.
+#   KÈM 2: "X5IC_NEW_vs_X5IC_FAKE/pred_new/has_chart" đạt cùng ngưỡng. Không đạt thì KHÔNG được nói model dùng nội dung số liệu.
+#   PHỤ (chỉ báo): X5IC_NEW_vs_IMG, X5IC_FAKE_vs_IMG, X5IC_vs_IMG; B0; số ảnh có bảng của mỗi model.
+#   Chênh nhỏ hơn: "chưa kết luận được". Không chỉnh gì theo kết quả lượt này. Không dùng tập test.
+base: x1_cloud_full_t0.yaml
+experiment: x5ic_reader_t0
+verifier:
+  table_conditions: [IMG, X5IC, X5IC_NEW, X5IC_FAKE]     # giữ thứ tự: điều kiện sau chép câu trả lời của điều kiện trước
+  reuse_identical:                                       # request giống hệt nền → chép, không sinh lại
+    X5IC: IMG
+    X5IC_NEW: [X5IC, IMG]
+    X5IC_FAKE: [X5IC_NEW, X5IC, IMG]
+  log_claims: all
+eval:
+  reference: IMG
+x5:
+  calculator: true
+  only_matched: true
+  max_retries: 2
+  max_align_tokens: 12000
+  chunk_size: 64
+c1:                          # áp cho cả ba điều kiện X5IC*
+  notes_version: 2           # dấu "~" trước giá trị số, như c1v2_cloud_t0. CẦN KHỚP lượt X5IC đã báo cáo (63,4%)
+  max_chart_tokens: 3072
+  max_rows: 40
+  chunk_size: 64
+chart_readings:
+  file: outputs/chart_readings/x5ic_reader_t0.jsonl
+  fake_seed: 2026
