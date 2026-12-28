@@ -172,3 +172,26 @@ Kế hoạch ban đầu: IMG của pipeline ở T=0 phải trùng kết luận v
 - Chia 515 claim theo bài thành hai nửa, chốt TRƯỚC khi xem nhãn từng claim (`scripts/half_check.py`, 13:20 UTC). Chẩn đoán chỉ trên nửa A (250 claim): Entailed nửa A không tụt (67,7 → 70,7); trong 17 claim đúng bị bác có các trường hợp model coi giá trị đọc xấp xỉ là mâu thuẫn với số của claim. Bảng trông bịa không phải nguyên nhân (bỏ chúng chỉ làm mất claim sai được bắt), nên không lọc bảng.
 - Bản 2: `c1.notes_version: 2` thêm "~" trước mỗi giá trị số; `c1.max_chart_tokens: 3072` đọc lại 70 ảnh bị cắt; `c1.reuse_cache` dùng lại bảng của lượt trước cho ảnh khác (cùng prompt đọc biểu đồ, T=0, không thấy claim). Prompt SciVer và prompt đọc biểu đồ không đổi.
 - Kiểm trên nửa B (265 claim) theo tiêu chí trong config. Nửa A đã bị xem nên số trên nửa A và cả 515 claim chỉ là tham khảo.
+
+## Đổi model đọc biểu đồ và ghi chú giả (`x5ic_reader_t0.yaml`)
+
+| Điểm | X5IC | Bây giờ | Vì sao |
+|---|---|---|---|
+| `X5IC_NEW` | Verifier (Qwen2.5-VL-7B) tự đọc biểu đồ | Model khác đọc trước (`scripts/read_charts.py`), nạp từ `chart_readings.file`; verifier, ghi chú bảng, prompt và vị trí khối giữ nguyên | Tách riêng tác dụng của chất lượng số liệu |
+| Ảnh đưa cho model đọc | `convert("RGB")` như code gốc, ảnh trong suốt thành nền đen | Lượt thử 30 ảnh (cả hai model) và `X5IC_NEW`: ảnh bị nền đen được đặt lên nền trắng, cùng luật `IMG_WHITE`. X5IC giữ cách cũ; ảnh cho verifier không đổi | Trục và chữ phải nhìn thấy thì mới so được khả năng đọc. X5IC_NEW so X5IC vì vậy gộp cả thay đổi về nền ảnh |
+| Giới hạn token khi đọc biểu đồ, bản ghi chú | `final_cloud_t0`: 1.536 token, ghi chú bản 1 | X5IC giữ nguyên hai giá trị đó. Model đọc mới dùng 3.072 token như lượt thử 30 ảnh (`chart_readings.max_chart_tokens`); cả ba điều kiện X5IC* dùng ghi chú bản 1 | X5IC phải là đúng bản đã báo cáo. X5IC_NEW so X5IC gộp ba thay đổi: model đọc, nền ảnh, giới hạn token |
+| Ảnh đọc hỏng | Không chèn gì | Như cũ; verifier không đọc lại. File thiếu ảnh, trộn model, hoặc đổi giữa hai lần chạy thì dừng | Không trộn hai nguồn số liệu |
+| `X5IC_FAKE` | — | Mỗi biểu đồ nhận bảng (của model mới) thuộc bài khác, cỡ gần nhất, mỗi bảng dùng một lần, seed 2026 | Đối chứng: model dùng nội dung số liệu hay chỉ phản ứng với việc có thêm chữ |
+| `verifier.reuse_identical` | Một điều kiện nền | Nhận danh sách nền theo thứ tự ưu tiên | Claim không có số liệu biểu đồ chép câu trả lời, không sinh lại |
+| Báo cáo | — | Thêm dòng `/has_chart` cho các cặp có `X5IC_NEW` | Tiêu chí chính tính trên claim có biểu đồ |
+
+## IMG_WHITE: ảnh trong suốt đặt lên nền trắng (`img_white_t0.yaml`)
+
+| Điểm | Trước | Bây giờ | Vì sao |
+|---|---|---|---|
+| Điều kiện `IMG_WHITE` | IMG và code SciVer gốc gọi `convert("RGB")`: phần trong suốt lấy màu bên dưới, thường là đen | `IMG_WHITE` = request IMG, nhưng ảnh bị ảnh hưởng được ghép lên nền trắng. IMG không đổi, vẫn khớp code gốc | Trục, số và chú giải màu đen biến mất trên nền đen; model và bước đọc biểu đồ không thể đọc được |
+| Luật chọn ảnh | — | Ít nhất 2% điểm ảnh đổi độ sáng hơn 64/255 giữa hai cách (`verifier/white_background.py`). Chỉ nhìn điểm ảnh; ngưỡng chốt trước khi chạy bằng cách xem ảnh: các ảnh dưới 2% đã xem vẫn đọc được bình thường, chỉ khác viền chữ | Ảnh gần như không đổi thì giữ nguyên byte để không thêm nhiễu T=0 |
+| `request_hash` | sha256 của file ảnh gốc | Ảnh nền trắng có hash riêng; ảnh khác giữ hash cũ | File gốc không đổi nên nếu không tách, `reuse_identical` sẽ chép nhầm câu trả lời của IMG |
+| `selection.black_background_only` | — | Chỉ giữ claim có ít nhất một ảnh bị ảnh hưởng (không đọc nhãn) | Claim khác có request giống hệt IMG, chạy thêm chỉ tốn GPU |
+
+Trên 1.075 ảnh có ở máy local: 76 ảnh bị, không có ảnh bảng nào, thuộc 77/922 claim (208 claim còn thiếu ảnh ở máy này, nên số trên máy thuê có thể cao hơn). `scripts/count_transparent_images.py` dùng luật khác (diện tích trong suốt ≥ 20%, ≥ 50% tối) nên đếm ra số khác.

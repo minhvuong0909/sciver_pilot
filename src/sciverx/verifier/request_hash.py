@@ -16,7 +16,11 @@ def request_hash(prompt_id: str, text: str, image_sha256: list[str]) -> str:
     return sha256_obj({"prompt_id": prompt_id, "text": text, "images": list(image_sha256)})
 
 
-def make_request(claim_id: str, prompt_id: str, text: str, images: list[str | Path]) -> VerifierRequest:
-    shas = [sha256_file(p) for p in images]
+def make_request(claim_id: str, prompt_id: str, text: str, images: list[str | Path],
+                 white: set[str] | None = None) -> VerifierRequest:
+    """`white`: đường dẫn các ảnh được đặt lên nền trắng (IMG_WHITE). File gốc không đổi nhưng ảnh model
+    thấy thì đổi, nên hash của ảnh đó phải khác; nếu không, câu trả lời của IMG sẽ bị chép nhầm."""
+    shas = [sha256_obj({"file": sha256_file(p), "background": "white"}) if str(p) in (white or ())
+            else sha256_file(p) for p in images]
     return VerifierRequest(claim_id=claim_id, prompt_id=prompt_id, text=text, image_sha256=shas,
                            request_hash=request_hash(prompt_id, text, shas))
