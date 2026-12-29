@@ -1,0 +1,87 @@
+INFO 12-25 18:53:43 [__init__.py:243] Automatically detected platform cuda.
+INFO 12-25 18:53:50 [__init__.py:31] Available plugins for group vllm.general_plugins:
+INFO 12-25 18:53:50 [__init__.py:33] - lora_filesystem_resolver -> vllm.plugins.lora_resolvers.filesystem_resolver:register_filesystem_resolver
+INFO 12-25 18:53:50 [__init__.py:36] All plugins in this group will be loaded. Set `VLLM_PLUGINS` to control which plugins to load.
+INFO 12-25 18:54:25 [config.py:793] This model supports multiple tasks: {'embed', 'reward', 'generate', 'score', 'classify'}. Defaulting to 'generate'.
+INFO 12-25 18:54:25 [config.py:2118] Chunked prefill is enabled with max_num_batched_tokens=8192.
+INFO 12-25 18:54:28 [core.py:438] Waiting for init message from front-end.
+INFO 12-25 18:54:28 [core.py:65] Initializing a V1 LLM engine (v0.9.0.1) with config: model='mistral-community/pixtral-12b', speculative_config=None, tokenizer='mistral-community/pixtral-12b', skip_tokenizer_init=False, tokenizer_mode=auto, revision=c2756cbbb9422eba9f6c5c439a214b0392dfc998, override_neuron_config={}, tokenizer_revision=c2756cbbb9422eba9f6c5c439a214b0392dfc998, trust_remote_code=False, dtype=torch.bfloat16, max_seq_len=32768, download_dir=None, load_format=auto, tensor_parallel_size=1, pipeline_parallel_size=1, disable_custom_all_reduce=False, quantization=None, enforce_eager=False, kv_cache_dtype=auto,  device_config=cuda, decoding_config=DecodingConfig(backend='auto', disable_fallback=False, disable_any_whitespace=False, disable_additional_properties=False, reasoning_backend=''), observability_config=ObservabilityConfig(show_hidden_metrics_for_version=None, otlp_traces_endpoint=None, collect_detailed_traces=None), seed=0, served_model_name=mistral-community/pixtral-12b, num_scheduler_steps=1, multi_step_stream_outputs=True, enable_prefix_caching=True, chunked_prefill_enabled=True, use_async_output_proc=True, pooler_config=None, compilation_config={"level": 3, "custom_ops": ["none"], "splitting_ops": ["vllm.unified_attention", "vllm.unified_attention_with_output"], "compile_sizes": [], "inductor_compile_config": {"enable_auto_functionalized_v2": false}, "use_cudagraph": true, "cudagraph_num_of_warmups": 1, "cudagraph_capture_sizes": [512, 504, 496, 488, 480, 472, 464, 456, 448, 440, 432, 424, 416, 408, 400, 392, 384, 376, 368, 360, 352, 344, 336, 328, 320, 312, 304, 296, 288, 280, 272, 264, 256, 248, 240, 232, 224, 216, 208, 200, 192, 184, 176, 168, 160, 152, 144, 136, 128, 120, 112, 104, 96, 88, 80, 72, 64, 56, 48, 40, 32, 24, 16, 8, 4, 2, 1], "max_capture_size": 512}
+WARNING 12-25 18:54:29 [utils.py:2671] Methods determine_num_available_blocks,device_config,get_cache_block_size_bytes,initialize_cache not implemented in <vllm.v1.worker.gpu_worker.Worker object at 0x772ebc5d66e0>
+INFO 12-25 18:54:31 [parallel_state.py:1064] rank 0 in world size 1 is assigned as DP rank 0, PP rank 0, TP rank 0, EP rank 0
+Using a slow image processor as `use_fast` is unset and a slow processor was saved with this model. `use_fast=True` will be the default behavior in v4.52, even if the model was saved with a slow processor. This will result in minor differences in outputs. You'll still be able to use a slow processor with `use_fast=False`.
+WARNING 12-25 18:54:36 [topk_topp_sampler.py:58] FlashInfer is not available. Falling back to the PyTorch-native implementation of top-p & top-k sampling. For the best performance, please install FlashInfer.
+INFO 12-25 18:54:36 [gpu_model_runner.py:1531] Starting to load model mistral-community/pixtral-12b...
+INFO 12-25 18:54:36 [cuda.py:217] Using Flash Attention backend on V1 engine.
+INFO 12-25 18:54:36 [backends.py:35] Using InductorAdaptor
+INFO 12-25 18:54:36 [weight_utils.py:291] Using model weights format ['*.safetensors', '*.bin', '*.pt']
+Loading safetensors checkpoint shards:   0% Completed | 0/6 [00:00<?, ?it/s]
+Loading safetensors checkpoint shards:  17% Completed | 1/6 [00:00<00:02,  2.15it/s]
+Loading safetensors checkpoint shards:  33% Completed | 2/6 [00:02<00:04,  1.21s/it]
+Loading safetensors checkpoint shards:  50% Completed | 3/6 [00:03<00:03,  1.31s/it]
+Loading safetensors checkpoint shards:  67% Completed | 4/6 [00:05<00:02,  1.43s/it]
+Loading safetensors checkpoint shards:  83% Completed | 5/6 [00:06<00:01,  1.50s/it]
+Loading safetensors checkpoint shards: 100% Completed | 6/6 [00:08<00:00,  1.55s/it]
+Loading safetensors checkpoint shards: 100% Completed | 6/6 [00:08<00:00,  1.42s/it]
+
+INFO 12-25 18:54:45 [default_loader.py:280] Loading weights took 8.61 seconds
+INFO 12-25 18:54:45 [gpu_model_runner.py:1549] Model loading took 23.8692 GiB and 9.202816 seconds
+INFO 12-25 18:54:45 [gpu_model_runner.py:1863] Encoder cache will be initialized with a budget of 8192 tokens, and profiled with 2 image items of the maximum feature size.
+INFO 12-25 18:55:06 [backends.py:459] Using cache directory: /root/.cache/vllm/torch_compile_cache/7a88a9a81b/rank_0_0 for vLLM's torch.compile
+INFO 12-25 18:55:06 [backends.py:469] Dynamo bytecode transform time: 19.07 s
+INFO 12-25 18:55:11 [backends.py:158] Cache the graph of shape None for later use
+INFO 12-25 18:55:42 [backends.py:170] Compiling a graph for general shape takes 35.82 s
+INFO 12-25 18:55:58 [monitor.py:33] torch.compile takes 54.89 s in total
+INFO 12-25 18:55:59 [kv_cache_utils.py:637] GPU KV cache size: 94,240 tokens
+INFO 12-25 18:55:59 [kv_cache_utils.py:640] Maximum concurrency for 32,768 tokens per request: 2.88x
+INFO 12-25 18:56:27 [gpu_model_runner.py:1933] Graph capturing finished in 28 secs, took 0.56 GiB
+INFO 12-25 18:56:27 [core.py:167] init engine (profile, create kv cache, warmup model) took 101.91 seconds
+[verify] IMG: dùng 20 request đã lưu từ outputs/runs/20261219_final_cloud_t0_validation_92a98c96 (hash khớp 20/20)
+Using a slow image processor as `use_fast` is unset and a slow processor was saved with this model. `use_fast=True` will be the default behavior in v4.52, even if the model was saved with a slow processor. This will result in minor differences in outputs. You'll still be able to use a slow processor with `use_fast=False`.
+INFO 12-25 18:56:33 [chat_utils.py:419] Detected the chat template content format to be 'openai'. You can set `--chat-template-content-format` to override this.
+Adding requests:   0%|          | 0/20 [00:00<?, ?it/s]Adding requests:   5%|▌         | 1/20 [00:01<00:37,  1.97s/it]Adding requests:  15%|█▌        | 3/20 [00:02<00:09,  1.76it/s]Adding requests:  35%|███▌      | 7/20 [00:02<00:02,  4.99it/s]Adding requests:  50%|█████     | 10/20 [00:02<00:01,  6.69it/s]Adding requests:  60%|██████    | 12/20 [00:06<00:05,  1.58it/s]Adding requests:  70%|███████   | 14/20 [00:06<00:03,  2.00it/s]Adding requests:  75%|███████▌  | 15/20 [00:07<00:02,  1.89it/s]Adding requests:  80%|████████  | 16/20 [00:08<00:02,  1.56it/s]Adding requests:  85%|████████▌ | 17/20 [00:08<00:01,  1.81it/s]Adding requests:  90%|█████████ | 18/20 [00:09<00:01,  1.39it/s]Adding requests:  95%|█████████▌| 19/20 [00:10<00:00,  1.35it/s]Adding requests: 100%|██████████| 20/20 [00:10<00:00,  1.56it/s]Adding requests: 100%|██████████| 20/20 [00:10<00:00,  1.83it/s]
+Processed prompts:   0%|          | 0/20 [00:00<?, ?it/s, est. speed input: 0.00 toks/s, output: 0.00 toks/s]Processed prompts:   5%|▌         | 1/20 [00:30<09:46, 30.85s/it, est. speed input: 124.36 toks/s, output: 7.81 toks/s]Processed prompts:  10%|█         | 2/20 [00:34<04:25, 14.74s/it, est. speed input: 204.00 toks/s, output: 15.53 toks/s]Processed prompts:  15%|█▌        | 3/20 [00:40<03:01, 10.68s/it, est. speed input: 270.18 toks/s, output: 21.98 toks/s]Processed prompts:  20%|██        | 4/20 [00:43<02:01,  7.60s/it, est. speed input: 337.50 toks/s, output: 29.52 toks/s]Processed prompts:  25%|██▌       | 5/20 [00:44<01:22,  5.47s/it, est. speed input: 543.09 toks/s, output: 37.56 toks/s]Processed prompts:  30%|███       | 6/20 [00:48<01:10,  5.04s/it, est. speed input: 620.24 toks/s, output: 42.81 toks/s]Processed prompts:  35%|███▌      | 7/20 [00:50<00:51,  3.93s/it, est. speed input: 717.38 toks/s, output: 49.83 toks/s]Processed prompts:  40%|████      | 8/20 [00:53<00:42,  3.57s/it, est. speed input: 774.93 toks/s, output: 55.43 toks/s]Processed prompts:  45%|████▌     | 9/20 [00:55<00:35,  3.24s/it, est. speed input: 798.24 toks/s, output: 61.36 toks/s]Processed prompts:  50%|█████     | 10/20 [00:57<00:27,  2.73s/it, est. speed input: 964.27 toks/s, output: 68.27 toks/s]Processed prompts:  55%|█████▌    | 11/20 [00:58<00:18,  2.10s/it, est. speed input: 1134.30 toks/s, output: 76.13 toks/s]Processed prompts:  60%|██████    | 12/20 [00:58<00:12,  1.52s/it, est. speed input: 1216.95 toks/s, output: 84.69 toks/s]Processed prompts:  65%|██████▌   | 13/20 [00:58<00:07,  1.13s/it, est. speed input: 1353.02 toks/s, output: 93.01 toks/s]Processed prompts:  70%|███████   | 14/20 [01:00<00:08,  1.45s/it, est. speed input: 1352.46 toks/s, output: 98.74 toks/s]Processed prompts:  75%|███████▌  | 15/20 [01:04<00:10,  2.02s/it, est. speed input: 1318.12 toks/s, output: 103.16 toks/s]Processed prompts:  80%|████████  | 16/20 [01:12<00:15,  3.82s/it, est. speed input: 1230.35 toks/s, output: 102.21 toks/s]Processed prompts:  85%|████████▌ | 17/20 [01:15<00:11,  3.68s/it, est. speed input: 1284.77 toks/s, output: 103.96 toks/s]Processed prompts:  90%|█████████ | 18/20 [01:17<00:06,  3.11s/it, est. speed input: 1381.06 toks/s, output: 107.19 toks/s]Processed prompts:  95%|█████████▌| 19/20 [01:22<00:03,  3.66s/it, est. speed input: 1399.15 toks/s, output: 107.02 toks/s]Processed prompts: 100%|██████████| 20/20 [01:28<00:00,  4.48s/it, est. speed input: 1390.85 toks/s, output: 106.92 toks/s]Processed prompts: 100%|██████████| 20/20 [01:28<00:00,  4.43s/it, est. speed input: 1390.85 toks/s, output: 106.92 toks/s]
+[verify IMG] chunk 1: 20 req in 109.6s (0.183 req/s, out 86.4 tok/s, max out 757), trunc 0, err 0, 20/20, ETA 0s, GPU 41943 MB
+  validation-34    ok          pred=yes in=4221 out=757 try=1 [ok]
+  validation-108   ok          pred=yes in=5039 out=514 try=1 [ok]
+  validation-123   ok          pred=yes in=6059 out=415 try=1 [ok]
+  validation-248   ok          pred=no  in=2310 out=613 try=1 [ok]
+  validation-263   ok          pred=no  in=3163 out=292 try=1 [ok]
+  validation-271   ok          pred=no  in=3854 out=350 try=1 [ok]
+  validation-383   ok          pred=no  in=3676 out=388 try=1 [ok]
+  validation-425   ok          pred=no  in=2942 out=553 try=1 [ok]
+  validation-431   ok          pred=yes in=5091 out=439 try=1 [ok]
+  validation-441   ok          pred=no  in=3837 out=241 try=1 [ok]
+  validation-550   ok          pred=yes in=9763 out=409 try=1 [ok]
+  validation-649   ok          pred=yes in=10813 out=495 try=1 [ok]
+  validation-705   ok          pred=yes in=3254 out=471 try=1 [ok]
+  validation-751   ok          pred=yes in=5928 out=425 try=1 [ok]
+  validation-861   ok          pred=yes in=10524 out=502 try=1 [ok]
+  validation-864   ok          pred=yes in=8269 out=508 try=1 [ok]
+  validation-866   ok          pred=no  in=8210 out=473 try=1 [ok]
+  validation-890   ok          pred=yes in=8182 out=673 try=1 [ok]
+  validation-971   ok          pred=yes in=9726 out=435 try=1 [ok]
+  validation-991   ok          pred=no  in=8333 out=517 try=1 [ok]
+[verify] S-oracle/IMG: 20 claim × 1 lượt (mới 20, dùng lại 0)
+[verify] X5IC: dùng 20 request đã lưu từ outputs/runs/20261219_final_cloud_t0_validation_92a98c96 (hash khớp 20/20)
+[verify] X5IC: chép 4 câu trả lời của IMG (request giống hệt)
+Adding requests:   0%|          | 0/16 [00:00<?, ?it/s]Adding requests:  38%|███▊      | 6/16 [00:00<00:00, 58.00it/s]Adding requests:  75%|███████▌  | 12/16 [00:01<00:00,  5.63it/s]Adding requests:  94%|█████████▍| 15/16 [00:02<00:00,  4.92it/s]Adding requests: 100%|██████████| 16/16 [00:02<00:00,  5.65it/s]
+Processed prompts:   0%|          | 0/16 [00:00<?, ?it/s, est. speed input: 0.00 toks/s, output: 0.00 toks/s]Processed prompts:   6%|▋         | 1/16 [00:35<08:48, 35.25s/it, est. speed input: 93.61 toks/s, output: 8.11 toks/s]Processed prompts:  12%|█▎        | 2/16 [00:38<03:47, 16.22s/it, est. speed input: 187.73 toks/s, output: 16.04 toks/s]Processed prompts:  19%|█▉        | 3/16 [00:51<03:14, 14.99s/it, est. speed input: 258.20 toks/s, output: 21.07 toks/s]Processed prompts:  25%|██▌       | 4/16 [00:54<02:00, 10.03s/it, est. speed input: 406.18 toks/s, output: 29.51 toks/s]Processed prompts:  31%|███▏      | 5/16 [00:57<01:25,  7.81s/it, est. speed input: 554.03 toks/s, output: 36.77 toks/s]Processed prompts:  38%|███▊      | 6/16 [00:58<00:53,  5.39s/it, est. speed input: 636.05 toks/s, output: 45.65 toks/s]Processed prompts:  44%|████▍     | 7/16 [00:59<00:34,  3.84s/it, est. speed input: 770.01 toks/s, output: 54.42 toks/s]Processed prompts:  50%|█████     | 8/16 [00:59<00:21,  2.68s/it, est. speed input: 823.10 toks/s, output: 63.65 toks/s]Processed prompts:  56%|█████▋    | 9/16 [01:04<00:23,  3.37s/it, est. speed input: 842.63 toks/s, output: 68.75 toks/s]Processed prompts:  62%|██████▎   | 10/16 [01:12<00:29,  4.89s/it, est. speed input: 864.80 toks/s, output: 71.49 toks/s]Processed prompts:  69%|██████▉   | 11/16 [01:13<00:17,  3.52s/it, est. speed input: 999.10 toks/s, output: 76.56 toks/s]Processed prompts:  75%|███████▌  | 12/16 [01:14<00:11,  2.93s/it, est. speed input: 1024.17 toks/s, output: 85.75 toks/s]Processed prompts:  81%|████████▏ | 13/16 [01:15<00:06,  2.19s/it, est. speed input: 1074.07 toks/s, output: 96.16 toks/s]Processed prompts:  88%|████████▊ | 14/16 [01:20<00:06,  3.05s/it, est. speed input: 1146.89 toks/s, output: 101.52 toks/s]Processed prompts:  94%|█████████▍| 15/16 [01:21<00:02,  2.44s/it, est. speed input: 1244.59 toks/s, output: 105.46 toks/s]Processed prompts: 100%|██████████| 16/16 [01:22<00:00,  2.17s/it, est. speed input: 1271.68 toks/s, output: 115.26 toks/s]Processed prompts: 100%|██████████| 16/16 [01:22<00:00,  5.17s/it, est. speed input: 1271.68 toks/s, output: 115.26 toks/s]
+[verify X5IC] chunk 1: 16 req in 89.0s (0.18 req/s, out 107.2 tok/s, max out 973), trunc 0, err 0, 16/16, ETA 0s, GPU 41943 MB
+  validation-34    ok          pred=yes in=4243 out=824 try=1 [ok]
+  validation-108   ok          pred=yes in=5285 out=640 try=1 [ok]
+  validation-263   ok          pred=yes in=3300 out=286 try=1 [ok]
+  validation-271   ok          pred=no  in=4147 out=973 try=1 [ok]
+  validation-425   ok          pred=no  in=3307 out=560 try=1 [ok]
+  validation-431   ok          pred=yes in=5184 out=546 try=1 [ok]
+  validation-441   ok          pred=no  in=3863 out=326 try=1 [ok]
+  validation-550   ok          pred=no  in=10148 out=535 try=1 [ok]
+  validation-649   ok          pred=no  in=11251 out=914 try=1 [ok]
+  validation-705   ok          pred=no  in=3471 out=809 try=1 [ok]
+  validation-751   parse_error pred=-   in=6179 out=477 try=1 [NO_VERDICT] ...'Therefore, the final answer is: Answer: Partially supported.'
+  validation-864   ok          pred=yes in=8636 out=508 try=1 [ok]
+  validation-866   ok          pred=yes in=8367 out=550 try=1 [ok]
+  validation-890   ok          pred=yes in=8606 out=770 try=1 [ok]
+  validation-971   ok          pred=no  in=10166 out=399 try=1 [ok]
+  validation-991   ok          pred=no  in=9112 out=424 try=1 [ok]
+[verify] S-oracle/X5IC: 20 claim × 1 lượt (mới 16, dùng lại 4)
+[verify] → outputs/runs/20261225_xmodel_pixtral_12b_t0_validation_f53e4d0d  (đếm: {'ok': 39, 'truncated': 0, 'retries': 0, 'total': 40, 'parse_error': 1})

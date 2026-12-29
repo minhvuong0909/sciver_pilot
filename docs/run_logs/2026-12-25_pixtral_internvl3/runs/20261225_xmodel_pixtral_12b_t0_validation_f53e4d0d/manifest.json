@@ -1,0 +1,233 @@
+{
+  "schema_version": "1.1",
+  "run_id": "20261225_xmodel_pixtral_12b_t0_validation_f53e4d0d",
+  "created_at": "2026-12-25T18:56:28+00:00",
+  "git_commit": "5175db91cdd514f56217ca432230ea1bdf14f9d5",
+  "config": {
+    "paths": {
+      "data_root": "data/raw/SciVer",
+      "work": "data/processed_full",
+      "outputs": "outputs/runs"
+    },
+    "split": "validation",
+    "seed_global": 2026,
+    "selection": {
+      "allow_mixed": true,
+      "include_no_table": true
+    },
+    "m1": {
+      "gold": {
+        "use_arxiv_html": true,
+        "version_policy": "dataset_or_latest_before_collection",
+        "arxiv_sleep_s": 3,
+        "audit_random_n": 100,
+        "audit_score_threshold": 0.8
+      },
+      "docling": {
+        "source": "pdf",
+        "mode": "ACCURATE",
+        "do_ocr": true,
+        "do_ocr_pdf": false,
+        "do_cell_matching": false,
+        "do_cell_matching_pdf": true
+      },
+      "normalize": {
+        "format_dependent_terms": "configs/format_terms.txt",
+        "include_bold": false
+      },
+      "units": {
+        "max_wordpieces": 384,
+        "embed_model": "sentence-transformers/all-mpnet-base-v2"
+      }
+    },
+    "m3": {
+      "methods": [
+        "bm25",
+        "dense",
+        "hybrid"
+      ],
+      "bm25": {
+        "k1": 1.5,
+        "b": 0.75
+      },
+      "rrf_constant": 60,
+      "k_units": 50,
+      "tokenizer_version": "v1",
+      "budget": {
+        "max_evidence_tokens": 6000,
+        "max_parents": 5,
+        "max_images": 2
+      }
+    },
+    "m4": {
+      "model": "Qwen/Qwen2.5-VL-7B-Instruct",
+      "temperature": 0,
+      "max_retries": 2,
+      "prompt_id": "align_v1",
+      "max_align_tokens": 12000
+    },
+    "m5": {
+      "calculator": false
+    },
+    "verifier": {
+      "model": "mistral-community/pixtral-12b",
+      "max_model_len": 32768,
+      "max_tokens": 10240,
+      "limit_mm_per_prompt": {
+        "image": 2
+      },
+      "revision": "c2756cbbb9422eba9f6c5c439a214b0392dfc998",
+      "max_retries": 1,
+      "chunk_size": 64,
+      "samples": [
+        {
+          "name": "t1_s1",
+          "temperature": 1.0,
+          "seed": 1
+        },
+        {
+          "name": "t1_s2",
+          "temperature": 1.0,
+          "seed": 2
+        },
+        {
+          "name": "t1_s3",
+          "temperature": 1.0,
+          "seed": 3
+        },
+        {
+          "name": "t0",
+          "temperature": 0.0,
+          "seed": 0
+        }
+      ],
+      "setting": "S-oracle",
+      "system": "P0",
+      "unified": false,
+      "table_conditions": [
+        "IMG",
+        "X5IC"
+      ],
+      "sample_names": [
+        "t0"
+      ],
+      "reuse_identical": {
+        "X5IC": "IMG"
+      },
+      "requests_from": "outputs/runs/20261219_final_cloud_t0_validation_92a98c96",
+      "log_claims": "all"
+    },
+    "eval": {
+      "bootstrap_n": 1000,
+      "bootstrap_seed": 2026,
+      "bootstrap_unit": "paper",
+      "reference": "IMG",
+      "exclude_claims_file": "configs/experiments/x1_cloud_full_t0_exclude.txt"
+    },
+    "experiment": "xmodel_pixtral_12b_t0",
+    "b0": {
+      "raw_json": "outputs/b0_cloud/full_t0_run1/Qwen2.5-VL-7B-Instruct.json",
+      "temperature": 0.0
+    },
+    "claim_ids": [
+      "validation-649",
+      "validation-550",
+      "validation-890",
+      "validation-864",
+      "validation-971",
+      "validation-861",
+      "validation-425",
+      "validation-866",
+      "validation-263",
+      "validation-751",
+      "validation-123",
+      "validation-441",
+      "validation-431",
+      "validation-34",
+      "validation-991",
+      "validation-248",
+      "validation-705",
+      "validation-108",
+      "validation-271",
+      "validation-383"
+    ]
+  },
+  "config_hash": "f53e4d0d1ca29a25ae751640bcbb1be77361a97afed2f9d05cd21573f830fa6e",
+  "claim_ids": [
+    "validation-34",
+    "validation-108",
+    "validation-123",
+    "validation-248",
+    "validation-263",
+    "validation-271",
+    "validation-383",
+    "validation-425",
+    "validation-431",
+    "validation-441",
+    "validation-550",
+    "validation-649",
+    "validation-705",
+    "validation-751",
+    "validation-861",
+    "validation-864",
+    "validation-866",
+    "validation-890",
+    "validation-971",
+    "validation-991"
+  ],
+  "claim_ids_hash": "7259137dcd92a6329627a70daced5c074c53b752cfeb5e56b67a83e085d756b4",
+  "versions": {
+    "python": "3.10.22",
+    "sciverx": "0.1.0",
+    "pydantic": "2.11.7",
+    "numpy": "2.2.6",
+    "rank_bm25": "0.2.2",
+    "sentence-transformers": null,
+    "transformers": "4.51.3",
+    "torch": "2.7.0",
+    "vllm": "0.9.0.1",
+    "docling": null
+  },
+  "model": "mistral-community/pixtral-12b",
+  "model_revision": "c2756cbbb9422eba9f6c5c439a214b0392dfc998",
+  "gpu": {
+    "cuda": true,
+    "name": "NVIDIA A40",
+    "total_memory_gb": 44.4,
+    "count": 1,
+    "cuda_version": "12.6"
+  },
+  "seeds": [
+    0
+  ],
+  "duration_s": 199.5,
+  "error_counts": {
+    "ok": 39,
+    "truncated": 0,
+    "retries": 0,
+    "total": 40,
+    "parse_error": 1
+  },
+  "runtime": {
+    "max_model_len": 32768,
+    "limit_mm_per_prompt": {
+      "image": 2
+    },
+    "tensor_parallel_size": 1,
+    "gpu_memory_utilization": 0.9,
+    "revision": "c2756cbbb9422eba9f6c5c439a214b0392dfc998",
+    "patches": [],
+    "env_VLLM_ENABLE_V1_MULTIPROCESSING": null,
+    "env_PYTORCH_CUDA_ALLOC_CONF": null,
+    "env_VLLM_USE_V1": "1",
+    "vllm_use_v1": true,
+    "dtype": "torch.bfloat16",
+    "engine_class": "vllm.v1.engine.llm_engine.LLMEngine"
+  },
+  "exclude_claims_file": {
+    "path": "configs/experiments/x1_cloud_full_t0_exclude.txt",
+    "sha256": "a43d516b3615e6ba1555a515de784dd18ff52439cc74f59f954041733da5f01e",
+    "n_claims": 78,
+    "git_committed": true
+  }
+}

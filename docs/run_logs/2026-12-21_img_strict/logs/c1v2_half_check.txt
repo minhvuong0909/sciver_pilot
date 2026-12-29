@@ -1,0 +1,10 @@
+
+== nửa 1: n = 264
+[tất cả] n=264 IMG 56.1 -> C1 55.7 | Δ -0.4 CI [-8.3, +7.8] | chỉ C1 đúng 51, chỉ IMG đúng 52, McNemar p 1.0000
+[Entailed] n=131 IMG 76.3 -> C1 61.1 | Δ -15.3 CI [-24.4, -5.7] | chỉ C1 đúng 13, chỉ IMG đúng 33, McNemar p 0.0045
+[Refuted] n=133 IMG 36.1 -> C1 50.4 | Δ +14.3 CI [+4.5, +25.0] | chỉ C1 đúng 38, chỉ IMG đúng 19, McNemar p 0.0163
+
+== mọi claim (tham khảo): n = 514
+[tất cả] n=514 IMG 54.9 -> C1 57.8 | Δ +2.9 CI [-2.7, +8.4] | chỉ C1 đúng 103, chỉ IMG đúng 88, McNemar p 0.3111
+[Entailed] n=264 IMG 72.7 -> C1 61.7 | Δ -11.0 CI [-18.2, -4.2] | chỉ C1 đúng 30, chỉ IMG đúng 59, McNemar p 0.0028
+[Refuted] n=250 IMG 36.0 -> C1 53.6 | Δ +17.6 CI [+10.8, +25.0] | chỉ C1 đúng 73, chỉ IMG đúng 29, McNemar p 0.0000

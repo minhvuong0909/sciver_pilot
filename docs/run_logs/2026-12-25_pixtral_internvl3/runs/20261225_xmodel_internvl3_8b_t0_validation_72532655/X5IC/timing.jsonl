@@ -1,0 +1,1 @@
+{"time": "2026-12-25T21:18:05", "label": "verify X5IC", "chunk": 1, "n": 16, "seconds": 45.32, "req_per_s": 0.353, "prompt_tokens": 99491, "output_tokens": 9041, "out_tok_per_s": 199.5, "max_output_tokens": 952, "truncated": 0, "errors": 0, "done": 16, "total": 16, "eta_s": 0, "gpu_mem_mb": 41921}

@@ -1,0 +1,24 @@
+
+=== [2026-12-17 13:36:35] Môi trường
+nhánh: HEAD | commit: 411f685 | chưa commit: 1 file
+config: configs/experiments/x1_cloud_full_t0.yaml | prep: data/processed_full/validation | B0: outputs/b0_cloud/full_t0_run1/Qwen2.5-VL-7B-Instruct.json
+name, driver_version, memory.total [MiB], memory.used [MiB]
+NVIDIA A40, 595.112.13, 46068 MiB, 0 MiB
+vllm 0.9.0.1
+torch 2.7.0
+transformers 4.51.3
+sha256 dữ liệu prep (so với log H2 và máy đã chạy prep):
+
+=== [2026-12-17 13:36:35] Chuẩn bị claim và bảng G1 (CPU) vào data/processed_full/validation
+[select] validation: 1000/1000 claim, 405 bài, ids_hash=2e2bfbdc53ea
+[select] phân bố (claim_type/nhãn): {'analytical/F': 135, 'analytical/T': 121, 'direct/F': 121, 'direct/T': 127, 'parallel/F': 122, 'parallel/T': 123, 'sequential/F': 117, 'sequential/T': 134}
+[sources] 405 bài, 2590 bảng (457 có ảnh), 4260 biểu đồ, hash=89899b0f615e
+[gold] 2590 bảng G0: {'ok': 2555, 'gold_unavailable': 33, 'error': 2}; 203 bảng cần kiểm tay → data/processed_full/validation/annotation/gold_audit.csv
+[gold] [DỪNG & HỎI] cần người kiểm gold_audit.csv trước khi dùng G0 cho thực nghiệm
+[normalize] G0 → G1: 2590 bảng
+[normalize] bỏ qua E0: chưa có file
+[normalize] 6545 ô đổi; phân bố luật: {'na_token': 2483, 'thousands_separator': 1228, 'plus_minus': 2008, 'unicode_minus': 75, 'percent_space': 53, 'footnote_mark': 656, 'header_arrow_legend': 41, 'ambiguous_separator': 7}
+[g1-exclude] 14 of 1000 claims -> data/processed_full/validation/exclude_candidates.txt
+Tiếp: kiểm tay bảng chưa có H2 (scripts/review_g1_tables.py --config configs/experiments/x1_cloud_full_t0.yaml), lập và commit eval.exclude_claims_file
+
+Log: logs/x1_cloud_prep_20261217_133635.log

@@ -1,0 +1,93 @@
+
+=== [2026-12-18 13:34:22] Môi trường
+nhánh: HEAD | commit: 2000c87 | chưa commit: 1 file
+config: configs/experiments/pot_cloud_t0.yaml | prep: data/processed_tables/validation | B0: outputs/b0_cloud/full_t0_run1/Qwen2.5-VL-7B-Instruct.json
+name, driver_version, memory.total [MiB], memory.used [MiB]
+NVIDIA A40, 595.112.13, 46068 MiB, 0 MiB
+vllm 0.9.0.1
+torch 2.7.0
+transformers 4.51.3
+sha256 dữ liệu prep (so với log H2 và máy đã chạy prep):
+fe2ff7556ba4cdc27e951858e54a77153c4bba562b558c79b143d7d67dd098b4  data/processed_tables/validation/gold.jsonl
+e37919f22d790d3e3708483f791ae4020703f7a595d4ef99926a175b3401a459  data/processed_tables/validation/claims_input.jsonl
+5aec792696e3014b56283fb5362c33fa405de1889c4fe141bf4913c076affcb8  data/processed_tables/validation/tables/G1.jsonl
+danh sách loại: configs/experiments/x1_cloud_full_t0_exclude.txt (78 claim), sha256 a43d516b3615e6ba…
+
+=== [2026-12-18 13:34:23] Nhập B0 (code gốc T=0, cùng máy) và so G1 với B0
+[b0-import] Qwen2.5-VL-7B-Instruct.json: 485/485 claim (thiếu 0, lỗi chạy 0, T=0.0) → outputs/runs/20261218_pot_cloud_t0_validation_4f70558a/B0/verifier_outputs.jsonl
+# Báo cáo verifier
+
+Lượt chạy: `outputs/runs/20261218_pot_cloud_t0_validation_4f70558a` · tham chiếu: **IMG**
+
+## 1. Accuracy (pred_new; pred_old trong ngoặc)
+
+| Điều kiện | t0 | TB 3 seed ± SD | Majority | B0 | % parse_error | % rỗng | % lỗi | % bị cắt |
+|---|---|---|---|---|---|---|---|---|
+| B0 | — | — | — | 67.0 (67.0) | 0.2 | 0.0 | 0.0 | 0.0 |
+| IMG | 67.8 (68.0) | — | — | — | 0.2 | 0.0 | 0.0 | 0.2 |
+| POT | 67.2 (67.4) | — | — | — | 0.0 | 0.0 | 0.0 | 0.0 |
+| POT_NOEXEC | 67.0 (67.2) | — | — | — | 0.2 | 0.0 | 0.0 | 0.2 |
+
+## 2. Theo loại claim và nhãn (pred_new, lượt chính)
+
+| Điều kiện (lượt) | analytical | direct | parallel | sequential | Entailed | Refuted |
+|---|---|---|---|---|---|---|
+| B0 (b0) | 71.8 | 79.6 | 57.3 | 61.8 | 72.5 | 61.6 |
+| IMG (t0) | 72.6 | 75.9 | 63.7 | 61.0 | 74.6 | 61.2 |
+| POT (t0) | 69.2 | 75.9 | 63.7 | 61.8 | 67.9 | 66.5 |
+| POT_NOEXEC (t0) | 70.1 | 73.1 | 63.7 | 62.5 | 70.8 | 63.3 |
+
+### Theo loại bằng chứng (mọi claim, chưa trừ danh sách loại; pred_new, pred_old trong ngoặc)
+
+| Điều kiện (lượt) | table+chart | table_only |
+|---|---|---|
+| B0 (b0) | 56.7 (56.7) | 73.9 (73.9) |
+| IMG (t0) | 58.8 (58.8) | 73.9 (74.2) |
+| POT (t0) | 59.8 (59.8) | 72.2 (72.5) |
+| POT_NOEXEC (t0) | 60.8 (60.8) | 71.1 (71.5) |
+
+## 3. So với IMG trên cùng claim
+
+Chấm chính: `pred_new` (strict_v2). Loại 0 claim có lỗi chạy ở bất kỳ điều kiện nào khỏi cả hai bên; cột 'Δ giữ lỗi' tính khi giữ các claim lỗi chạy (lỗi = sai). Phân tích chính loại thêm 78 claim chốt trước khi chạy (`eval.exclude_claims_file`, sha256 `a43d516b3615`, vd bảng chuẩn không đạt H2); dòng `/all_claims` tính trên mọi claim, chỉ để báo kèm.
+
+| So sánh | Góc nhìn | n | Acc tham chiếu | Acc | Δ (điểm) | CI 95% (bootstrap theo bài) | McNemar p | Δ giữ lỗi | % cùng kết luận |
+|---|---|---|---|---|---|---|---|---|---|
+| B0_vs_IMG/pred_new | t0~b0 | 407 | 68.6 | 66.8 | -1.7 | [-5.6, 2.1] | 0.4570 | -1.7 | 84.0 |
+| B0_vs_IMG/pred_new/table+chart | t0~b0 | 188 | 59.0 | 56.9 | -2.1 | [-8.7, 3.9] | 0.6271 | -2.1 | 79.8 |
+| B0_vs_IMG/pred_new/table+chart/all_claims | t0~b0 | 194 | 58.8 | 56.7 | -2.1 | [-7.7, 4.5] | 0.6271 | -2.1 | 80.4 |
+| B0_vs_IMG/pred_new/table_only | t0~b0 | 219 | 76.7 | 75.3 | -1.4 | [-6.1, 2.8] | 0.7011 | -1.4 | 87.7 |
+| B0_vs_IMG/pred_new/table_only/all_claims | t0~b0 | 291 | 73.9 | 73.9 | +0.0 | [-4.2, 4.5] | 1.0000 | +0.0 | 86.3 |
+| B0_vs_IMG/pred_new/all_claims | t0~b0 | 485 | 67.8 | 67.0 | -0.8 | [-4.4, 2.8] | 0.7343 | -0.8 | 83.9 |
+| B0_vs_IMG/pred_old | t0~b0 | 407 | 68.8 | 67.1 | -1.7 | [-5.5, 2.0] | 0.4570 | -1.7 | 84.0 |
+| B0_vs_IMG/pred_old/all_claims | t0~b0 | 485 | 68.0 | 67.0 | -1.0 | [-4.6, 2.6] | 0.6488 | -1.0 | 84.1 |
+| POT_vs_IMG/pred_new | t0 | 407 | 68.6 | 68.1 | -0.5 | [-3.9, 2.9] | 0.8919 | -0.5 | 86.7 |
+| POT_vs_IMG/pred_new/table+chart | t0 | 188 | 59.0 | 59.6 | +0.5 | [-4.2, 5.6] | 1.0000 | +0.5 | 86.7 |
+| POT_vs_IMG/pred_new/table+chart/all_claims | t0 | 194 | 58.8 | 59.8 | +1.0 | [-3.5, 6.0] | 0.8450 | +1.0 | 86.6 |
+| POT_vs_IMG/pred_new/table_only | t0 | 219 | 76.7 | 75.3 | -1.4 | [-5.9, 3.3] | 0.7111 | -1.4 | 86.8 |
+| POT_vs_IMG/pred_new/table_only/all_claims | t0 | 291 | 73.9 | 72.2 | -1.7 | [-5.4, 2.0] | 0.4731 | -1.7 | 89.3 |
+| POT_vs_IMG/pred_new/all_claims | t0 | 485 | 67.8 | 67.2 | -0.6 | [-3.6, 2.4] | 0.7914 | -0.6 | 88.2 |
+| POT_vs_IMG/pred_old | t0 | 407 | 68.8 | 68.3 | -0.5 | [-3.9, 2.9] | 0.8919 | -0.5 | 86.7 |
+| POT_vs_IMG/pred_old/all_claims | t0 | 485 | 68.0 | 67.4 | -0.6 | [-3.6, 2.4] | 0.7914 | -0.6 | 88.2 |
+| POT_NOEXEC_vs_IMG/pred_new | t0 | 407 | 68.6 | 68.3 | -0.2 | [-4.1, 3.6] | 1.0000 | -0.2 | 86.2 |
+| POT_NOEXEC_vs_IMG/pred_new/table+chart | t0 | 188 | 59.0 | 61.2 | +2.1 | [-2.7, 7.0] | 0.5572 | +2.1 | 86.2 |
+| POT_NOEXEC_vs_IMG/pred_new/table+chart/all_claims | t0 | 194 | 58.8 | 60.8 | +2.1 | [-3.1, 7.1] | 0.5716 | +2.1 | 85.6 |
+| POT_NOEXEC_vs_IMG/pred_new/table_only | t0 | 219 | 76.7 | 74.4 | -2.3 | [-7.1, 2.7] | 0.4583 | -2.3 | 86.3 |
+| POT_NOEXEC_vs_IMG/pred_new/table_only/all_claims | t0 | 291 | 73.9 | 71.1 | -2.7 | [-6.2, 1.0] | 0.2153 | -2.7 | 88.7 |
+| POT_NOEXEC_vs_IMG/pred_new/all_claims | t0 | 485 | 67.8 | 67.0 | -0.8 | [-3.9, 2.4] | 0.6989 | -0.8 | 87.4 |
+| POT_NOEXEC_vs_IMG/pred_old | t0 | 407 | 68.8 | 68.6 | -0.2 | [-4.1, 3.6] | 1.0000 | -0.2 | 86.5 |
+| POT_NOEXEC_vs_IMG/pred_old/all_claims | t0 | 485 | 68.0 | 67.2 | -0.8 | [-3.9, 2.4] | 0.6989 | -0.8 | 87.6 |
+| POT_vs_POT_NOEXEC/pred_new | t0 | 407 | 68.3 | 68.1 | -0.2 | [-3.6, 3.2] | 1.0000 | -0.2 | 87.5 |
+| POT_vs_POT_NOEXEC/pred_new/table+chart | t0 | 188 | 61.2 | 59.6 | -1.6 | [-6.9, 3.8] | 0.6900 | -1.6 | 86.7 |
+| POT_vs_POT_NOEXEC/pred_new/table+chart/all_claims | t0 | 194 | 60.8 | 59.8 | -1.0 | [-6.2, 4.3] | 0.8450 | -1.0 | 86.6 |
+| POT_vs_POT_NOEXEC/pred_new/table_only | t0 | 219 | 74.4 | 75.3 | +0.9 | [-3.6, 5.4] | 0.8450 | +0.9 | 88.1 |
+| POT_vs_POT_NOEXEC/pred_new/table_only/all_claims | t0 | 291 | 71.1 | 72.2 | +1.0 | [-2.5, 4.7] | 0.7111 | +1.0 | 90.0 |
+| POT_vs_POT_NOEXEC/pred_new/all_claims | t0 | 485 | 67.0 | 67.2 | +0.2 | [-2.6, 3.2] | 1.0000 | +0.2 | 88.7 |
+| POT_vs_POT_NOEXEC/pred_old | t0 | 407 | 68.6 | 68.3 | -0.2 | [-3.6, 3.2] | 1.0000 | -0.2 | 87.5 |
+| POT_vs_POT_NOEXEC/pred_old/all_claims | t0 | 485 | 67.2 | 67.4 | +0.2 | [-2.6, 3.2] | 1.0000 | +0.2 | 88.7 |
+
+Đọc: `A_vs_B`: B là tham chiếu, Δ > 0 nghĩa là A tốt hơn B. Chỉ coi là khác biệt khi CI không chứa 0 và p < 0,05. pred_old là cách chấm của paper; dùng để đối chiếu, không dùng kết luận.
+
+[report] → outputs/runs/20261218_pot_cloud_t0_validation_4f70558a/eval/verdict_report.md
+Kết quả: outputs/runs/20261218_pot_cloud_t0_validation_4f70558a/eval/verdict_report.md, mục 3 (G1_vs_B0, G1_vs_IMG)
+
+Log: logs/x1_cloud_report_20261218_133422.log

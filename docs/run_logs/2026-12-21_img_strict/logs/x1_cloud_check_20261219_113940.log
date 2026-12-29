@@ -1,0 +1,28 @@
+
+=== [2026-12-19 11:39:40] Môi trường
+nhánh: HEAD | commit: afc88d3 | chưa commit: 1 file
+config: configs/experiments/c1_cloud_t0.yaml | prep: data/processed_full/validation | B0: outputs/b0_cloud/full_t0_run1/Qwen2.5-VL-7B-Instruct.json
+name, driver_version, memory.total [MiB], memory.used [MiB]
+NVIDIA A40, 595.112.13, 46068 MiB, 0 MiB
+vllm 0.9.0.1
+torch 2.7.0
+transformers 4.51.3
+sha256 dữ liệu prep (so với log H2 và máy đã chạy prep):
+0cb0c09fc4bbc1f9edcbc0f042b572d61025584a7fb449303667f1f80d545608  data/processed_full/validation/gold.jsonl
+1bd9aa32b30b4868abd6b29ec787fefac5b7a3c6a08f8a64ee6b5a429832fe86  data/processed_full/validation/claims_input.jsonl
+341be80775992b3761f33ae7f04d7afbda1bcec5b8cce329da7ef0a27ceb1818  data/processed_full/validation/tables/G1.jsonl
+danh sách loại: configs/experiments/x1_cloud_full_t0_exclude.txt (78 claim), sha256 a43d516b3615e6ba…
+SciVer @ 0a97282
+
+=== [2026-12-19 11:39:41] Đếm token (không cần GPU) và kiểm đối xứng prompt/ảnh với code gốc trên 291 claim
+[verify] selection.evidence_kinds=['chart_only']: 515/1000 claim
+[count-tokens] S-oracle/IMG: n=515 trung bình=6275.2 trung vị=4890 p95=17491 max=35470 | giới hạn đầu vào=38912 (max_model_len 49152 − max_tokens 10240) → vượt: 0
+[c1] không có model: 655 ảnh biểu đồ chưa đọc, tính như IMG
+[count-tokens] S-oracle/C1: n=515 trung bình=6275.2 trung vị=4890 p95=17491 max=35470 | giới hạn đầu vào=38912 (max_model_len 49152 − max_tokens 10240) → vượt: 0
+[count-tokens] → data/processed_full/validation/token_counts
+INFO 12-19 11:41:54 [__init__.py:243] Automatically detected platform cuda.
+/workspace/envs/sciver/lib/python3.10/site-packages/PIL/Image.py:3442: DecompressionBombWarning: Image size (136704000 pixels) exceeds limit of 89478485 pixels, could be decompression bomb DOS attack.
+  warnings.warn(
+[parity-check] 1000 claim: prompt chữ trùng 1000/1000, ảnh trùng từng byte 1000/1000 → data/processed_full/validation/parity/parity_IMG.jsonl
+
+Log: logs/x1_cloud_check_20261219_113940.log

@@ -1,0 +1,1 @@
+{"time": "2026-12-25T18:58:18", "label": "verify IMG", "chunk": 1, "n": 20, "seconds": 109.57, "req_per_s": 0.183, "prompt_tokens": 123194, "output_tokens": 9470, "out_tok_per_s": 86.4, "max_output_tokens": 757, "truncated": 0, "errors": 0, "done": 20, "total": 20, "eta_s": 0, "gpu_mem_mb": 41943}

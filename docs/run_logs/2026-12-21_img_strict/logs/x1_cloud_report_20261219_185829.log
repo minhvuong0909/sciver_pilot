@@ -1,0 +1,71 @@
+
+=== [2026-12-19 18:58:29] Môi trường
+nhánh: HEAD | commit: 37d4be9 | chưa commit: 1 file
+config: configs/experiments/c1v2_cloud_t0.yaml | prep: data/processed_full/validation | B0: outputs/b0_cloud/full_t0_run1/Qwen2.5-VL-7B-Instruct.json
+name, driver_version, memory.total [MiB], memory.used [MiB]
+NVIDIA A40, 595.112.13, 46068 MiB, 0 MiB
+vllm 0.9.0.1
+torch 2.7.0
+transformers 4.51.3
+sha256 dữ liệu prep (so với log H2 và máy đã chạy prep):
+0cb0c09fc4bbc1f9edcbc0f042b572d61025584a7fb449303667f1f80d545608  data/processed_full/validation/gold.jsonl
+1bd9aa32b30b4868abd6b29ec787fefac5b7a3c6a08f8a64ee6b5a429832fe86  data/processed_full/validation/claims_input.jsonl
+341be80775992b3761f33ae7f04d7afbda1bcec5b8cce329da7ef0a27ceb1818  data/processed_full/validation/tables/G1.jsonl
+danh sách loại: configs/experiments/x1_cloud_full_t0_exclude.txt (78 claim), sha256 a43d516b3615e6ba…
+
+=== [2026-12-19 18:58:31] Nhập B0 (code gốc T=0, cùng máy) và so G1 với B0
+[verify] selection.evidence_kinds=['chart_only']: 515/1000 claim
+[b0-import] Qwen2.5-VL-7B-Instruct.json: 515/515 claim (thiếu 0, lỗi chạy 0, T=0.0) → outputs/runs/20261219_c1v2_cloud_t0_validation_907d54da/B0/verifier_outputs.jsonl
+# Báo cáo verifier
+
+Lượt chạy: `outputs/runs/20261219_c1v2_cloud_t0_validation_907d54da` · tham chiếu: **IMG**
+
+## 1. Accuracy (pred_new; pred_old trong ngoặc)
+
+| Điều kiện | t0 | TB 3 seed ± SD | Majority | B0 | % parse_error | % rỗng | % lỗi | % bị cắt |
+|---|---|---|---|---|---|---|---|---|
+| B0 | — | — | — | 55.7 (55.9) | 0.0 | 0.0 | 0.0 | 0.0 |
+| IMG | 54.8 (55.0) | — | — | — | 0.2 | 0.0 | 0.0 | 0.2 |
+| C1 | 57.7 (58.3) | — | — | — | 0.0 | 0.0 | 0.0 | 0.0 |
+
+## 2. Theo loại claim và nhãn (pred_new, lượt chính)
+
+| Điều kiện (lượt) | analytical | direct | parallel | sequential | Entailed | Refuted |
+|---|---|---|---|---|---|---|
+| B0 (b0) | 52.5 | 56.4 | 53.7 | 60.9 | 70.2 | 40.4 |
+| IMG (t0) | 57.6 | 55.7 | 47.1 | 58.3 | 72.5 | 36.0 |
+| C1 (t0) | 58.3 | 54.3 | 47.9 | 71.3 | 61.5 | 53.6 |
+
+### Theo loại bằng chứng (mọi claim, chưa trừ danh sách loại; pred_new, pred_old trong ngoặc)
+
+| Điều kiện (lượt) | chart_only |
+|---|---|
+| B0 (b0) | 55.7 (55.9) |
+| IMG (t0) | 54.8 (55.0) |
+| C1 (t0) | 57.7 (58.3) |
+
+## 3. So với IMG trên cùng claim
+
+Chấm chính: `pred_new` (strict_v2). Loại 0 claim có lỗi chạy ở bất kỳ điều kiện nào khỏi cả hai bên; cột 'Δ giữ lỗi' tính khi giữ các claim lỗi chạy (lỗi = sai). Phân tích chính loại thêm 78 claim chốt trước khi chạy (`eval.exclude_claims_file`, sha256 `a43d516b3615`, vd bảng chuẩn không đạt H2); dòng `/all_claims` tính trên mọi claim, chỉ để báo kèm.
+
+| So sánh | Góc nhìn | n | Acc tham chiếu | Acc | Δ (điểm) | CI 95% (bootstrap theo bài) | McNemar p | Δ giữ lỗi | % cùng kết luận |
+|---|---|---|---|---|---|---|---|---|---|
+| B0_vs_IMG/pred_new | t0~b0 | 515 | 54.8 | 55.7 | +1.0 | [-2.9, 4.8] | 0.6879 | +1.0 | 80.6 |
+| B0_vs_IMG/pred_new/label=Entailed | t0~b0 | 265 | 72.5 | 70.2 | -2.3 | [-8.1, 3.2] | 0.4885 | -2.3 | 80.0 |
+| B0_vs_IMG/pred_new/label=Refuted | t0~b0 | 250 | 36.0 | 40.4 | +4.4 | [-1.5, 9.8] | 0.1439 | +4.4 | 81.2 |
+| B0_vs_IMG/pred_new/all_claims | t0~b0 | 515 | 54.8 | 55.7 | +1.0 | [-2.9, 4.8] | 0.6879 | +1.0 | 80.6 |
+| B0_vs_IMG/pred_old | t0~b0 | 515 | 55.0 | 55.9 | +1.0 | [-3.0, 4.9] | 0.6879 | +1.0 | 80.8 |
+| B0_vs_IMG/pred_old/all_claims | t0~b0 | 515 | 55.0 | 55.9 | +1.0 | [-3.0, 4.9] | 0.6879 | +1.0 | 80.8 |
+| C1_vs_IMG/pred_new | t0 | 515 | 54.8 | 57.7 | +2.9 | [-2.6, 8.6] | 0.3111 | +2.9 | 62.7 |
+| C1_vs_IMG/pred_new/label=Entailed | t0 | 265 | 72.5 | 61.5 | -10.9 | [-18.3, -4.0] | 0.0028 | -10.9 | 66.0 |
+| C1_vs_IMG/pred_new/label=Refuted | t0 | 250 | 36.0 | 53.6 | +17.6 | [10.8, 25.0] | 0.0000 | +17.6 | 59.2 |
+| C1_vs_IMG/pred_new/all_claims | t0 | 515 | 54.8 | 57.7 | +2.9 | [-2.6, 8.6] | 0.3111 | +2.9 | 62.7 |
+| C1_vs_IMG/pred_old | t0 | 515 | 55.0 | 58.3 | +3.3 | [-2.5, 9.0] | 0.2469 | +3.3 | 62.9 |
+| C1_vs_IMG/pred_old/all_claims | t0 | 515 | 55.0 | 58.3 | +3.3 | [-2.5, 9.0] | 0.2469 | +3.3 | 62.9 |
+
+Đọc: `A_vs_B`: B là tham chiếu, Δ > 0 nghĩa là A tốt hơn B. Chỉ coi là khác biệt khi CI không chứa 0 và p < 0,05. pred_old là cách chấm của paper; dùng để đối chiếu, không dùng kết luận.
+
+[report] → outputs/runs/20261219_c1v2_cloud_t0_validation_907d54da/eval/verdict_report.md
+Kết quả: outputs/runs/20261219_c1v2_cloud_t0_validation_907d54da/eval/verdict_report.md, mục 3 (G1_vs_B0, G1_vs_IMG)
+
+Log: logs/x1_cloud_report_20261219_185829.log

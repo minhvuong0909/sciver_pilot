@@ -1,0 +1,32 @@
+
+=== [2026-12-19 06:14:54] Môi trường
+nhánh: HEAD | commit: 5cc7857 | chưa commit: 1 file
+config: configs/experiments/x5i_cloud_t0.yaml | prep: data/processed_tables/validation | B0: outputs/b0_cloud/full_t0_run1/Qwen2.5-VL-7B-Instruct.json
+name, driver_version, memory.total [MiB], memory.used [MiB]
+NVIDIA A40, 595.112.07, 46068 MiB, 0 MiB
+vllm 0.9.0.1
+torch 2.7.0
+transformers 4.51.3
+sha256 dữ liệu prep (so với log H2 và máy đã chạy prep):
+fe2ff7556ba4cdc27e951858e54a77153c4bba562b558c79b143d7d67dd098b4  data/processed_tables/validation/gold.jsonl
+e37919f22d790d3e3708483f791ae4020703f7a595d4ef99926a175b3401a459  data/processed_tables/validation/claims_input.jsonl
+5aec792696e3014b56283fb5362c33fa405de1889c4fe141bf4913c076affcb8  data/processed_tables/validation/tables/G1.jsonl
+danh sách loại: configs/experiments/x1_cloud_full_t0_exclude.txt (78 claim), sha256 a43d516b3615e6ba…
+SciVer @ 0a97282
+
+=== [2026-12-19 06:14:55] Đếm token (không cần GPU) và kiểm đối xứng prompt/ảnh với code gốc trên 291 claim
+/workspace/envs/sciver/lib/python3.10/site-packages/PIL/Image.py:3442: DecompressionBombWarning: Image size (136704000 pixels) exceeds limit of 89478485 pixels, could be decompression bomb DOS attack.
+  warnings.warn(
+[count-tokens] S-oracle/IMG: n=485 trung bình=4961.1 trung vị=4099 p95=10563 max=20778 | giới hạn đầu vào=38912 (max_model_len 49152 − max_tokens 10240) → vượt: 0
+[count-tokens] S-oracle/G1: n=485 trung bình=4232.5 trung vị=3505 p95=8804 max=20273 | giới hạn đầu vào=38912 (max_model_len 49152 − max_tokens 10240) → vượt: 0
+[x5] không có model: 485 claim chưa có ghi chú M4/M5, tính như G1
+[count-tokens] S-oracle/X5: n=485 trung bình=4232.5 trung vị=3505 p95=8804 max=20273 | giới hạn đầu vào=38912 (max_model_len 49152 − max_tokens 10240) → vượt: 0
+[x5] không có model: 485 claim chưa có ghi chú M4/M5, tính như G1
+[count-tokens] S-oracle/X5I: n=485 trung bình=4961.1 trung vị=4099 p95=10563 max=20778 | giới hạn đầu vào=38912 (max_model_len 49152 − max_tokens 10240) → vượt: 0
+[count-tokens] → data/processed_tables/validation/token_counts
+INFO 12-19 06:17:12 [__init__.py:243] Automatically detected platform cuda.
+/workspace/envs/sciver/lib/python3.10/site-packages/PIL/Image.py:3442: DecompressionBombWarning: Image size (136704000 pixels) exceeds limit of 89478485 pixels, could be decompression bomb DOS attack.
+  warnings.warn(
+[parity-check] 485 claim: prompt chữ trùng 485/485, ảnh trùng từng byte 485/485 → data/processed_tables/validation/parity/parity_IMG.jsonl
+
+Log: logs/x1_cloud_check_20261219_061454.log

@@ -1,0 +1,126 @@
+{
+  "run_dir": "outputs/runs/20261221_strict_cloud_t0_validation_ae78ad14",
+  "n": 922,
+  "conditions": {
+    "B0": {
+      "n": 922,
+      "acc": 60.62906724511931,
+      "acc_entailed": 71.36752136752136,
+      "acc_refuted": 49.559471365638764,
+      "balanced": 60.46349636658006,
+      "n_yes": 563,
+      "n_none": 0,
+      "n_true_entailed": 468
+    },
+    "IMG": {
+      "n": 922,
+      "acc": 59.76138828633405,
+      "acc_entailed": 71.58119658119658,
+      "acc_refuted": 47.57709251101321,
+      "balanced": 59.5791445461049,
+      "n_yes": 573,
+      "n_none": 0,
+      "n_true_entailed": 468
+    },
+    "IMG_STRICT": {
+      "n": 922,
+      "acc": 60.84598698481562,
+      "acc_entailed": 67.52136752136752,
+      "acc_refuted": 53.9647577092511,
+      "balanced": 60.74306261530931,
+      "n_yes": 524,
+      "n_none": 3,
+      "n_true_entailed": 468
+    },
+    "X5IC": {
+      "n": 922,
+      "acc": 63.44902386117137,
+      "acc_entailed": 64.95726495726495,
+      "acc_refuted": 61.8942731277533,
+      "balanced": 63.42576904250913,
+      "n_yes": 477,
+      "n_none": 0,
+      "n_true_entailed": 468
+    }
+  },
+  "by_notes": {
+    "X5IC có ghi chú": {
+      "IMG": {
+        "n": 857,
+        "acc": 59.74329054842474,
+        "acc_entailed": 72.0554272517321,
+        "acc_refuted": 47.16981132075472,
+        "balanced": 59.61261928624341,
+        "n_yes": 536,
+        "n_none": 0,
+        "n_true_entailed": 433
+      },
+      "IMG_STRICT": {
+        "n": 857,
+        "acc": 60.676779463243875,
+        "acc_entailed": 67.4364896073903,
+        "acc_refuted": 53.77358490566038,
+        "balanced": 60.605037256525335,
+        "n_yes": 487,
+        "n_none": 2,
+        "n_true_entailed": 433
+      },
+      "X5IC": {
+        "n": 857,
+        "acc": 63.710618436406065,
+        "acc_entailed": 64.8960739030023,
+        "acc_refuted": 62.5,
+        "balanced": 63.69803695150115,
+        "n_yes": 440,
+        "n_none": 0,
+        "n_true_entailed": 433
+      }
+    },
+    "X5IC không ghi chú (= IMG)": {
+      "IMG": {
+        "n": 65,
+        "acc": 60.0,
+        "acc_entailed": 65.71428571428571,
+        "acc_refuted": 53.333333333333336,
+        "balanced": 59.52380952380952,
+        "n_yes": 37,
+        "n_none": 0,
+        "n_true_entailed": 35
+      },
+      "IMG_STRICT": {
+        "n": 65,
+        "acc": 63.07692307692308,
+        "acc_entailed": 68.57142857142857,
+        "acc_refuted": 56.666666666666664,
+        "balanced": 62.61904761904762,
+        "n_yes": 37,
+        "n_none": 1,
+        "n_true_entailed": 35
+      },
+      "X5IC": {
+        "n": 65,
+        "acc": 60.0,
+        "acc_entailed": 65.71428571428571,
+        "acc_refuted": 53.333333333333336,
+        "balanced": 59.52380952380952,
+        "n_yes": 37,
+        "n_none": 0,
+        "n_true_entailed": 35
+      }
+    }
+  },
+  "flips": {
+    "IMG_STRICT": {
+      "img_yes": 573,
+      "flipped": 162,
+      "correct": 85,
+      "precision": 52.46913580246913
+    },
+    "X5IC": {
+      "img_yes": 573,
+      "flipped": 174,
+      "correct": 99,
+      "precision": 56.89655172413793
+    }
+  }
+}

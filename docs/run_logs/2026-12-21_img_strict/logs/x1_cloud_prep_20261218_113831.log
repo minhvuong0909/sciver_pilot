@@ -1,0 +1,28 @@
+
+=== [2026-12-18 11:38:31] Môi trường
+nhánh: HEAD | commit: 8617f55 | chưa commit: 1 file
+config: configs/experiments/pot_cloud_t0.yaml | prep: data/processed_tables/validation | B0: outputs/b0_cloud/full_t0_run1/Qwen2.5-VL-7B-Instruct.json
+name, driver_version, memory.total [MiB], memory.used [MiB]
+NVIDIA A40, 595.112.13, 46068 MiB, 0 MiB
+vllm 0.9.0.1
+torch 2.7.0
+transformers 4.51.3
+sha256 dữ liệu prep (so với log H2 và máy đã chạy prep):
+
+=== [2026-12-18 11:38:32] Chuẩn bị claim và bảng G1 (CPU) vào data/processed_tables/validation
+[select] validation: 485/1000 claim, 284 bài, ids_hash=09ea4d74fdc2
+[select] phân bố (claim_type/nhãn): {'analytical/F': 58, 'analytical/T': 59, 'direct/F': 57, 'direct/T': 51, 'parallel/F': 66, 'parallel/T': 58, 'sequential/F': 64, 'sequential/T': 72}
+[sources] 284 bài, 1816 bảng (457 có ảnh), 3037 biểu đồ, hash=90edc6b3a998
+[gold] 1816 bảng G0: {'ok': 1790, 'gold_unavailable': 24, 'error': 2}; 172 bảng cần kiểm tay → data/processed_tables/validation/annotation/gold_audit.csv
+[gold] [DỪNG & HỎI] cần người kiểm gold_audit.csv trước khi dùng G0 cho thực nghiệm
+[normalize] G0 → G1: 1816 bảng
+[normalize] bỏ qua E0: chưa có file
+[normalize] 4160 ô đổi; phân bố luật: {'na_token': 1616, 'thousands_separator': 899, 'unicode_minus': 38, 'percent_space': 51, 'footnote_mark': 534, 'plus_minus': 979, 'header_arrow_legend': 41, 'ambiguous_separator': 7}
+[g1-exclude] 14 of 485 claims -> data/processed_tables/validation/exclude_candidates.txt
+/workspace/envs/sciver/lib/python3.10/site-packages/PIL/Image.py:3442: DecompressionBombWarning: Image size (136704000 pixels) exceeds limit of 89478485 pixels, could be decompression bomb DOS attack.
+  warnings.warn(
+[transparent] 745 images, missing 0: {'chart/opaque': 160, 'chart/transparent_ok': 16, 'chart/black': 18, 'table/opaque': 551}
+[transparent] claims with a black TABLE image: 0; with a black CHART image: 18 -> data/processed_tables/validation/transparent_images.json
+Tiếp: kiểm tay bảng chưa có H2 (scripts/review_g1_tables.py --config configs/experiments/pot_cloud_t0.yaml), lập và commit eval.exclude_claims_file
+
+Log: logs/x1_cloud_prep_20261218_113831.log

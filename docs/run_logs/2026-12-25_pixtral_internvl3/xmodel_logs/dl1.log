@@ -1,0 +1,36 @@
+Fetching 17 files:   0%|          | 0/17 [00:00<?, ?it/s]Downloading 'model-00002-of-00006.safetensors' to '/root/hf/hub/models--mistral-community--pixtral-12b/blobs/a040f77850fad5867332f08567e2331fd6ae9eb68f24d0d6584e6b2fba20cd7d.incomplete'
+Downloading 'generation_config.json' to '/root/hf/hub/models--mistral-community--pixtral-12b/blobs/5d0dd04cdb8df77be89256e848431284ed853f2a.incomplete'
+Download complete. Moving file to /root/hf/hub/models--mistral-community--pixtral-12b/blobs/5d0dd04cdb8df77be89256e848431284ed853f2a
+Downloading 'config.json' to '/root/hf/hub/models--mistral-community--pixtral-12b/blobs/d92e26bedc6746524ec9d39a7148256466f83122.incomplete'
+Downloading 'chat_template.json' to '/root/hf/hub/models--mistral-community--pixtral-12b/blobs/51802761efc514fbd811fec995c1ff9609a1cfbd.incomplete'
+Downloading 'model-00003-of-00006.safetensors' to '/root/hf/hub/models--mistral-community--pixtral-12b/blobs/57e9ebe6f3c168415abe19c954fd4a23a93fbc0fedf1d16a38187bc5fa208299.incomplete'
+Downloading 'model-00001-of-00006.safetensors' to '/root/hf/hub/models--mistral-community--pixtral-12b/blobs/ea4644275d194e959b3fa47742b4719c80ebce63051a737f261c493cfb076a92.incomplete'
+Downloading '.gitattributes' to '/root/hf/hub/models--mistral-community--pixtral-12b/blobs/a6344aac8c09253b3b630fb776ae94478aa0275b.incomplete'
+Download complete. Moving file to /root/hf/hub/models--mistral-community--pixtral-12b/blobs/d92e26bedc6746524ec9d39a7148256466f83122
+Download complete. Moving file to /root/hf/hub/models--mistral-community--pixtral-12b/blobs/51802761efc514fbd811fec995c1ff9609a1cfbd
+Downloading 'README.md' to '/root/hf/hub/models--mistral-community--pixtral-12b/blobs/42e049ad69ca3c8b48361820289331822c2b2373.incomplete'
+Download complete. Moving file to /root/hf/hub/models--mistral-community--pixtral-12b/blobs/a6344aac8c09253b3b630fb776ae94478aa0275b
+Fetching 17 files:   6%|▌         | 1/17 [00:00<00:03,  4.47it/s]Download complete. Moving file to /root/hf/hub/models--mistral-community--pixtral-12b/blobs/42e049ad69ca3c8b48361820289331822c2b2373
+Downloading 'model-00004-of-00006.safetensors' to '/root/hf/hub/models--mistral-community--pixtral-12b/blobs/8f98940380e57c4f9d567dfebe33de6d81076c91cdfbbf4955b80fd48e5969ba.incomplete'
+Downloading 'model-00006-of-00006.safetensors' to '/root/hf/hub/models--mistral-community--pixtral-12b/blobs/b8c9d03cd084f621896d137613209fcee96e2f528cbdb80723e1eea3c68cb176.incomplete'
+Downloading 'model-00005-of-00006.safetensors' to '/root/hf/hub/models--mistral-community--pixtral-12b/blobs/e2a77995872e79c5d9d8d60395d50cee180ed5461a413de5acc37992a3533150.incomplete'
+Downloading 'preprocessor_config.json' to '/root/hf/hub/models--mistral-community--pixtral-12b/blobs/3e916d7750c22814d4c0b1f3f07e05d572160792.incomplete'
+Download complete. Moving file to /root/hf/hub/models--mistral-community--pixtral-12b/blobs/3e916d7750c22814d4c0b1f3f07e05d572160792
+Downloading 'model.safetensors.index.json' to '/root/hf/hub/models--mistral-community--pixtral-12b/blobs/9ba4ef92c94943f7f57a9d54fc63f995f8756898.incomplete'
+Download complete. Moving file to /root/hf/hub/models--mistral-community--pixtral-12b/blobs/9ba4ef92c94943f7f57a9d54fc63f995f8756898
+Downloading 'processor_config.json' to '/root/hf/hub/models--mistral-community--pixtral-12b/blobs/c9b049dbaf48944f213124e923048ff5b6af9031.incomplete'
+Download complete. Moving file to /root/hf/hub/models--mistral-community--pixtral-12b/blobs/c9b049dbaf48944f213124e923048ff5b6af9031
+Downloading 'special_tokens_map.json' to '/root/hf/hub/models--mistral-community--pixtral-12b/blobs/451134b2ddc2e78555d1e857518c54b4bdc2e87d.incomplete'
+Download complete. Moving file to /root/hf/hub/models--mistral-community--pixtral-12b/blobs/451134b2ddc2e78555d1e857518c54b4bdc2e87d
+Downloading 'tokenizer.json' to '/root/hf/hub/models--mistral-community--pixtral-12b/blobs/74f0b0cd25583b86380a35e7034aeeedaaf50b93.incomplete'
+Downloading 'tokenizer_config.json' to '/root/hf/hub/models--mistral-community--pixtral-12b/blobs/74278eb5ed1e5a203fd493d2e99f85c1e7a2909c.incomplete'
+Download complete. Moving file to /root/hf/hub/models--mistral-community--pixtral-12b/blobs/74278eb5ed1e5a203fd493d2e99f85c1e7a2909c
+Download complete. Moving file to /root/hf/hub/models--mistral-community--pixtral-12b/blobs/74f0b0cd25583b86380a35e7034aeeedaaf50b93
+Download complete. Moving file to /root/hf/hub/models--mistral-community--pixtral-12b/blobs/b8c9d03cd084f621896d137613209fcee96e2f528cbdb80723e1eea3c68cb176
+Download complete. Moving file to /root/hf/hub/models--mistral-community--pixtral-12b/blobs/ea4644275d194e959b3fa47742b4719c80ebce63051a737f261c493cfb076a92
+Fetching 17 files:  35%|███▌      | 6/17 [00:26<00:50,  4.61s/it]Download complete. Moving file to /root/hf/hub/models--mistral-community--pixtral-12b/blobs/e2a77995872e79c5d9d8d60395d50cee180ed5461a413de5acc37992a3533150
+Download complete. Moving file to /root/hf/hub/models--mistral-community--pixtral-12b/blobs/8f98940380e57c4f9d567dfebe33de6d81076c91cdfbbf4955b80fd48e5969ba
+Download complete. Moving file to /root/hf/hub/models--mistral-community--pixtral-12b/blobs/57e9ebe6f3c168415abe19c954fd4a23a93fbc0fedf1d16a38187bc5fa208299
+Download complete. Moving file to /root/hf/hub/models--mistral-community--pixtral-12b/blobs/a040f77850fad5867332f08567e2331fd6ae9eb68f24d0d6584e6b2fba20cd7d
+Fetching 17 files:  41%|████      | 7/17 [00:27<00:38,  3.83s/it]Fetching 17 files: 100%|██████████| 17/17 [00:27<00:00,  1.59s/it]
+/root/hf/hub/models--mistral-community--pixtral-12b/snapshots/c2756cbbb9422eba9f6c5c439a214b0392dfc998

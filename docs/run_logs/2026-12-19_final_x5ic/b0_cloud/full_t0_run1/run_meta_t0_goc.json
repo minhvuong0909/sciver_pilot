@@ -1,0 +1,25 @@
+{
+ "script": "runpod/run_chunked.py",
+ "sciver_commit": "0a97282dec3f500e0b10d12ea4d3b3eaf19993e3",
+ "model": "Qwen/Qwen2.5-VL-7B-Instruct",
+ "revision": "cc594898137f460bfe9f0759e9844b3ce807cfb5",
+ "n": 1000,
+ "data": "/workspace/sciver_pilot_x1/data/raw/SciVer/valset.json",
+ "generation": {
+  "temperature": 0.0,
+  "max_tokens": 10240,
+  "prompt": "COT_PROMPT gốc",
+  "seed": "không đặt (như code gốc)",
+  "calls": "generate_response theo lô 50 claim (gốc: 1 lần cho cả tập)"
+ },
+ "load_sec": 223.7,
+ "elapsed_sec_this_session": 2989.6,
+ "env": {
+  "python": "3.10.22",
+  "vllm": "0.9.0.1",
+  "torch": "2.7.0",
+  "transformers": "4.51.3",
+  "gpu": "NVIDIA A40, 46068 MiB, 595.112.13"
+ },
+ "date_finished": "2026-12-16T08:59:59"
+}

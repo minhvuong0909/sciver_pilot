@@ -1,0 +1,92 @@
+{
+ "v1": {
+  "n_chart_claims": 703,
+  "Entailed": {
+   "n": 361,
+   "with_notes": 325,
+   "with_notes_and_numbers": 301,
+   "all_numbers_found": 73,
+   "any_number_found": 256,
+   "some_number_missing": 228
+  },
+  "Refuted": {
+   "n": 342,
+   "with_notes": 314,
+   "with_notes_and_numbers": 299,
+   "all_numbers_found": 63,
+   "any_number_found": 248,
+   "some_number_missing": 236
+  },
+  "images": 795,
+  "images_status": {
+   "ok": 673,
+   "truncated": 76,
+   "no_number": 46
+  },
+  "images_shown": 673
+ },
+ "v2": {
+  "n_chart_claims": 703,
+  "Entailed": {
+   "n": 361,
+   "with_notes": 207,
+   "with_notes_and_numbers": 203,
+   "all_numbers_found": 41,
+   "any_number_found": 180,
+   "some_number_missing": 162
+  },
+  "Refuted": {
+   "n": 342,
+   "with_notes": 175,
+   "with_notes_and_numbers": 171,
+   "all_numbers_found": 37,
+   "any_number_found": 157,
+   "some_number_missing": 134
+  },
+  "images": 795,
+  "images_status": {
+   "ok": 573,
+   "no_number": 144,
+   "truncated": 68,
+   "no_data": 10
+  },
+  "images_shown": 365
+ },
+ "v2b": {
+  "n_chart_claims": 703,
+  "Entailed": {
+   "n": 361,
+   "with_notes": 51,
+   "with_notes_and_numbers": 51,
+   "all_numbers_found": 9,
+   "any_number_found": 49,
+   "some_number_missing": 42
+  },
+  "Refuted": {
+   "n": 342,
+   "with_notes": 51,
+   "with_notes_and_numbers": 50,
+   "all_numbers_found": 14,
+   "any_number_found": 47,
+   "some_number_missing": 36
+  },
+  "images": 795,
+  "images_status": {
+   "unconfirmed": 105,
+   "ok": 468,
+   "no_number": 144,
+   "truncated": 68,
+   "no_data": 10
+  },
+  "images_shown": 90
+ },
+ "_meta": {
+  "n_claims": 922,
+  "excluded": 78,
+  "readings": {
+   "v1": "outputs/runs/20261219_final_cloud_t0_validation_92a98c96/X5IC/chart_assist.jsonl",
+   "v2": "outputs/runs/20261222_chartread_v2_cloud_validation_0af0bcca/chart_read/v2/chart_assist.jsonl",
+   "v2b": "outputs/runs/20261222_chartread_v2_cloud_validation_0af0bcca/chart_read/v2b/chart_assist.jsonl"
+  }
+ }
+}

@@ -1,0 +1,50 @@
+Fetching 24 files:   0%|          | 0/24 [00:00<?, ?it/s]Downloading '.gitattributes' to '/root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/772d8e84809a01c0f4fb9509a89d2f60ca5e8496.incomplete'
+Downloading 'README.md' to '/root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/88b449cdf3e0e6af92f290ef68e89f13dbdd60ec.incomplete'
+Downloading 'added_tokens.json' to '/root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/dd972e4080e791eab591742c1168ee7fd6279146.incomplete'
+Downloading 'configuration_internvl_chat.py' to '/root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/502772cc6e24e6d1fbc5bf91ce76c9b234101eaf.incomplete'
+Downloading 'configuration_intern_vit.py' to '/root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/7e630c456eb9cf350e55bf850c3ff72f445a7e17.incomplete'
+Downloading 'config.json' to '/root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/7ae333225c8a81cb68f0a42222caa6b723e155e5.incomplete'
+Downloading 'conversation.py' to '/root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/5a771766f21ce3aeeb99b286fb8d188b0038a547.incomplete'
+Downloading 'examples/image1.jpg' to '/root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/fd9891ef7e00774157a9dcd726b2ea9fa0c5ecff.incomplete'
+Download complete. Moving file to /root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/772d8e84809a01c0f4fb9509a89d2f60ca5e8496
+Download complete. Moving file to /root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/dd972e4080e791eab591742c1168ee7fd6279146
+Download complete. Moving file to /root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/88b449cdf3e0e6af92f290ef68e89f13dbdd60ec
+Download complete. Moving file to /root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/502772cc6e24e6d1fbc5bf91ce76c9b234101eaf
+Download complete. Moving file to /root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/7e630c456eb9cf350e55bf850c3ff72f445a7e17
+Download complete. Moving file to /root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/7ae333225c8a81cb68f0a42222caa6b723e155e5
+Download complete. Moving file to /root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/5a771766f21ce3aeeb99b286fb8d188b0038a547
+Download complete. Moving file to /root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/fd9891ef7e00774157a9dcd726b2ea9fa0c5ecff
+Fetching 24 files:  17%|█▋        | 4/24 [00:00<00:00, 38.69it/s]Downloading 'examples/image2.jpg' to '/root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/08487494b8dc08d44bc36491adf3ab89ff30d13a3122da86f3cd67cad89eeee8.incomplete'
+Downloading 'examples/red-panda.mp4' to '/root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/d921c07bb97224d65a37801541d246067f0d506f08723ffa1ad85c217907ccb8.incomplete'
+Downloading 'generation_config.json' to '/root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/467e2ba8edc477ad1fb650f892ab5be9210522ab.incomplete'
+Downloading 'model-00001-of-00004.safetensors' to '/root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/7ea1f92eaae35cb927e7c7b0f87568ccc046a2446aa68066dfdccb7ebbe0c7f0.incomplete'
+Downloading 'model-00002-of-00004.safetensors' to '/root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/05f9f1bf63d946d2963bd68c9d1ee7f93bdc5fc05a9b39a3fb91734d5ef4362d.incomplete'
+Downloading 'model-00003-of-00004.safetensors' to '/root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/904aa0f2fbdbf504cd7bce1a8ec5633ee4e3e1769b48c5b3e08369a23875aaa1.incomplete'
+Downloading 'model-00004-of-00004.safetensors' to '/root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/50e048a88254db95e0aa397a4e4012a353eaf650a18d7b291e1522d16e83d389.incomplete'
+Downloading 'merges.txt' to '/root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/31349551d90c7606f325fe0f11bbb8bd5fa0d7c7.incomplete'
+Download complete. Moving file to /root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/467e2ba8edc477ad1fb650f892ab5be9210522ab
+Downloading 'model.safetensors.index.json' to '/root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/d83e48562d16ed856476871fb0c943706ed85c73.incomplete'
+Download complete. Moving file to /root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/31349551d90c7606f325fe0f11bbb8bd5fa0d7c7
+Download complete. Moving file to /root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/d83e48562d16ed856476871fb0c943706ed85c73
+Downloading 'modeling_intern_vit.py' to '/root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/eb4aef44ddace5782035f0316de3834563b1c8dd.incomplete'
+Download complete. Moving file to /root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/eb4aef44ddace5782035f0316de3834563b1c8dd
+Downloading 'modeling_internvl_chat.py' to '/root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/ccf2ab9cc83283f41aafb611d379c4cc50614132.incomplete'
+Download complete. Moving file to /root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/ccf2ab9cc83283f41aafb611d379c4cc50614132
+Downloading 'preprocessor_config.json' to '/root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/dfd7e50d9d4e67cd679b16b337b419a0c6cfa849.incomplete'
+Download complete. Moving file to /root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/08487494b8dc08d44bc36491adf3ab89ff30d13a3122da86f3cd67cad89eeee8
+Fetching 24 files:  38%|███▊      | 9/24 [00:00<00:00, 21.26it/s]Download complete. Moving file to /root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/dfd7e50d9d4e67cd679b16b337b419a0c6cfa849
+Downloading 'special_tokens_map.json' to '/root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/ac23c0aaa2434523c494330aeb79c58395378103.incomplete'
+Downloading 'tokenizer.json' to '/root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/1b4f039248a420730cd195d6d6a1a9cc713a7f14.incomplete'
+Download complete. Moving file to /root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/ac23c0aaa2434523c494330aeb79c58395378103
+Downloading 'tokenizer_config.json' to '/root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/f18c701c825405350d5f0ae158749015b3239e6e.incomplete'
+Download complete. Moving file to /root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/d921c07bb97224d65a37801541d246067f0d506f08723ffa1ad85c217907ccb8
+Download complete. Moving file to /root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/f18c701c825405350d5f0ae158749015b3239e6e
+Downloading 'vocab.json' to '/root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/6bce3a0a3866c4791a74d83d78f6824c3af64ec3.incomplete'
+Download complete. Moving file to /root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/1b4f039248a420730cd195d6d6a1a9cc713a7f14
+Download complete. Moving file to /root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/6bce3a0a3866c4791a74d83d78f6824c3af64ec3
+Download complete. Moving file to /root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/50e048a88254db95e0aa397a4e4012a353eaf650a18d7b291e1522d16e83d389
+Fetching 24 files:  38%|███▊      | 9/24 [00:20<00:00, 21.26it/s]Download complete. Moving file to /root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/05f9f1bf63d946d2963bd68c9d1ee7f93bdc5fc05a9b39a3fb91734d5ef4362d
+Download complete. Moving file to /root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/7ea1f92eaae35cb927e7c7b0f87568ccc046a2446aa68066dfdccb7ebbe0c7f0
+Fetching 24 files:  54%|█████▍    | 13/24 [00:21<00:24,  2.24s/it]Download complete. Moving file to /root/hf/hub/models--OpenGVLab--InternVL3-8B/blobs/904aa0f2fbdbf504cd7bce1a8ec5633ee4e3e1769b48c5b3e08369a23875aaa1
+Fetching 24 files: 100%|██████████| 24/24 [00:21<00:00,  1.12it/s]
+/root/hf/hub/models--OpenGVLab--InternVL3-8B/snapshots/853e3a797a661694b1b8ece0cb72dc2b23e3dac9

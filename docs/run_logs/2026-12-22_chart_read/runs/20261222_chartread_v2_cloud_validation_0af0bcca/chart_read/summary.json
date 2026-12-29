@@ -1,0 +1,39 @@
+{
+ "v2b": {
+  "n_images": 799,
+  "status": {
+   "ok": 472,
+   "unconfirmed": 105,
+   "no_number": 144,
+   "truncated": 68,
+   "no_data": 10
+  },
+  "filter": {
+   "no_values": 295,
+   "usable": 90,
+   "mostly_unknown": 75,
+   "constant": 12
+  },
+  "unknown_cells": 15138,
+  "value_cells": 18367,
+  "v2b_cells_agree": 2719,
+  "v2b_cells_numeric_a": 14261
+ },
+ "v2": {
+  "n_images": 799,
+  "status": {
+   "ok": 577,
+   "no_number": 144,
+   "truncated": 68,
+   "no_data": 10
+  },
+  "filter": {
+   "usable": 367,
+   "constant": 87,
+   "no_values": 89,
+   "mostly_unknown": 34
+  },
+  "unknown_cells": 5036,
+  "value_cells": 22837
+ }
+}

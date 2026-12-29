@@ -1,0 +1,23 @@
+
+=== [2026-12-25 18:49:24] 1/3 Repo và dữ liệu
+outputs/runs/20261219_final_cloud_t0_validation_92a98c96/IMG/verifier_requests.jsonl: OK
+outputs/runs/20261219_final_cloud_t0_validation_92a98c96/IMG/verifier_outputs.jsonl: OK
+outputs/runs/20261219_final_cloud_t0_validation_92a98c96/X5IC/verifier_requests.jsonl: OK
+outputs/runs/20261219_final_cloud_t0_validation_92a98c96/X5IC/verifier_outputs.jsonl: OK
+data/processed_full/validation/gold.jsonl: OK
+data/processed_full/validation/claims_input.jsonl: OK
+data/raw/SciVer/valset.json: OK
+/workspace/xmodel_repo/src/sciverx/__init__.py
+repo 5175db9
+
+=== [2026-12-25 18:49:31] 2/3 Tải hai model (khoảng 41 GB)
+
+=== [2026-12-25 18:50:00] 3/3 Kiểm
+Filesystem                                                    Size  Used Avail Use% Mounted on
+overlay                                                        50G   39G   12G  78% /
+ca-mtl-1-vast.runpod.net:/runpodfs/networkvolumes/<volume-id>   47G   43G  4.3G  91% /workspace
+15G	/root/hf/hub/models--OpenGVLab--InternVL3-8B
+24G	/root/hf/hub/models--mistral-community--pixtral-12b
+name, memory.used [MiB]
+NVIDIA A40, 0 MiB
+SETUP_XONG

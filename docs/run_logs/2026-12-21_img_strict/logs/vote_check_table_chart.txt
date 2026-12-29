@@ -1,0 +1,22 @@
+
+== table+chart, mọi claim của nhóm: n = 191
+[tất cả] n=191 | B0 56.0 IMG 58.6 X5 58.1 X5I 57.1 | VOTE3 59.2
+   VOTE3 vs B0: Δ +3.1, chỉ VOTE3 đúng 29, chỉ B0 đúng 23, McNemar p 0.4885
+   VOTE3 vs IMG: Δ +0.5, chỉ VOTE3 đúng 16, chỉ IMG đúng 15, McNemar p 1.0000
+[Entailed] n=97 | B0 66.0 IMG 70.1 X5 50.5 X5I 62.9 | VOTE3 61.9
+   VOTE3 vs B0: Δ -4.1, chỉ VOTE3 đúng 10, chỉ B0 đúng 14, McNemar p 0.5413
+   VOTE3 vs IMG: Δ -8.2, chỉ VOTE3 đúng 2, chỉ IMG đúng 10, McNemar p 0.0386
+[Refuted] n=94 | B0 45.7 IMG 46.8 X5 66.0 X5I 51.1 | VOTE3 56.4
+   VOTE3 vs B0: Δ +10.6, chỉ VOTE3 đúng 19, chỉ B0 đúng 9, McNemar p 0.0872
+   VOTE3 vs IMG: Δ +9.6, chỉ VOTE3 đúng 14, chỉ IMG đúng 5, McNemar p 0.0636
+
+== table+chart, sau danh sách loại: n = 185
+[tất cả] n=185 | B0 56.2 IMG 58.9 X5 57.8 X5I 57.3 | VOTE3 59.5
+   VOTE3 vs B0: Δ +3.2, chỉ VOTE3 đúng 29, chỉ B0 đúng 23, McNemar p 0.4885
+   VOTE3 vs IMG: Δ +0.5, chỉ VOTE3 đúng 16, chỉ IMG đúng 15, McNemar p 1.0000
+[Entailed] n=93 | B0 65.6 IMG 69.9 X5 50.5 X5I 62.4 | VOTE3 61.3
+   VOTE3 vs B0: Δ -4.3, chỉ VOTE3 đúng 10, chỉ B0 đúng 14, McNemar p 0.5413
+   VOTE3 vs IMG: Δ -8.6, chỉ VOTE3 đúng 2, chỉ IMG đúng 10, McNemar p 0.0386
+[Refuted] n=92 | B0 46.7 IMG 47.8 X5 65.2 X5I 52.2 | VOTE3 57.6
+   VOTE3 vs B0: Δ +10.9, chỉ VOTE3 đúng 19, chỉ B0 đúng 9, McNemar p 0.0872
+   VOTE3 vs IMG: Δ +9.8, chỉ VOTE3 đúng 14, chỉ IMG đúng 5, McNemar p 0.0636

@@ -1,0 +1,124 @@
+
+=== [2026-12-19 07:04:18] Môi trường
+nhánh: HEAD | commit: 5cc7857 | chưa commit: 1 file
+config: configs/experiments/x5i_cloud_t0.yaml | prep: data/processed_tables/validation | B0: outputs/b0_cloud/full_t0_run1/Qwen2.5-VL-7B-Instruct.json
+name, driver_version, memory.total [MiB], memory.used [MiB]
+NVIDIA A40, 595.112.07, 46068 MiB, 0 MiB
+vllm 0.9.0.1
+torch 2.7.0
+transformers 4.51.3
+sha256 dữ liệu prep (so với log H2 và máy đã chạy prep):
+fe2ff7556ba4cdc27e951858e54a77153c4bba562b558c79b143d7d67dd098b4  data/processed_tables/validation/gold.jsonl
+e37919f22d790d3e3708483f791ae4020703f7a595d4ef99926a175b3401a459  data/processed_tables/validation/claims_input.jsonl
+5aec792696e3014b56283fb5362c33fa405de1889c4fe141bf4913c076affcb8  data/processed_tables/validation/tables/G1.jsonl
+danh sách loại: configs/experiments/x1_cloud_full_t0_exclude.txt (78 claim), sha256 a43d516b3615e6ba…
+
+=== [2026-12-19 07:04:19] Nhập B0 (code gốc T=0, cùng máy) và so G1 với B0
+[b0-import] Qwen2.5-VL-7B-Instruct.json: 485/485 claim (thiếu 0, lỗi chạy 0, T=0.0) → outputs/runs/20261219_x5i_cloud_t0_validation_c630eadb/B0/verifier_outputs.jsonl
+# Báo cáo verifier
+
+Lượt chạy: `outputs/runs/20261219_x5i_cloud_t0_validation_c630eadb` · tham chiếu: **IMG**
+
+## 1. Accuracy (pred_new; pred_old trong ngoặc)
+
+| Điều kiện | t0 | TB 3 seed ± SD | Majority | B0 | % parse_error | % rỗng | % lỗi | % bị cắt |
+|---|---|---|---|---|---|---|---|---|
+| B0 | — | — | — | 67.0 (67.0) | 0.2 | 0.0 | 0.0 | 0.0 |
+| IMG | 67.6 (67.8) | — | — | — | 0.2 | 0.0 | 0.0 | 0.2 |
+| G1 | 63.5 (63.3) | — | — | — | 0.0 | 0.0 | 0.0 | 0.0 |
+| X5 | 65.4 (65.2) | — | — | — | 0.4 | 0.0 | 0.0 | 0.4 |
+| X5I | 66.8 (66.8) | — | — | — | 0.2 | 0.0 | 0.0 | 0.2 |
+
+## 2. Theo loại claim và nhãn (pred_new, lượt chính)
+
+| Điều kiện (lượt) | analytical | direct | parallel | sequential | Entailed | Refuted |
+|---|---|---|---|---|---|---|
+| B0 (b0) | 71.8 | 79.6 | 57.3 | 61.8 | 72.5 | 61.6 |
+| IMG (t0) | 72.6 | 75.9 | 62.9 | 61.0 | 74.2 | 61.2 |
+| G1 (t0) | 76.1 | 67.6 | 57.3 | 55.1 | 63.7 | 63.3 |
+| X5 (t0) | 70.1 | 71.3 | 62.1 | 59.6 | 57.5 | 73.1 |
+| X5I (t0) | 72.6 | 77.8 | 59.7 | 59.6 | 67.9 | 65.7 |
+
+### Theo loại bằng chứng (mọi claim, chưa trừ danh sách loại; pred_new, pred_old trong ngoặc)
+
+| Điều kiện (lượt) | table+chart | table_only |
+|---|---|---|
+| B0 (b0) | 56.7 (56.7) | 73.9 (73.9) |
+| IMG (t0) | 58.8 (58.8) | 73.5 (73.9) |
+| G1 (t0) | 55.2 (55.7) | 69.1 (68.4) |
+| X5 (t0) | 57.7 (58.2) | 70.4 (69.8) |
+| X5I (t0) | 57.2 (57.2) | 73.2 (73.2) |
+
+## 3. So với IMG trên cùng claim
+
+Chấm chính: `pred_new` (strict_v2). Loại 0 claim có lỗi chạy ở bất kỳ điều kiện nào khỏi cả hai bên; cột 'Δ giữ lỗi' tính khi giữ các claim lỗi chạy (lỗi = sai). Phân tích chính loại thêm 78 claim chốt trước khi chạy (`eval.exclude_claims_file`, sha256 `a43d516b3615`, vd bảng chuẩn không đạt H2); dòng `/all_claims` tính trên mọi claim, chỉ để báo kèm.
+
+| So sánh | Góc nhìn | n | Acc tham chiếu | Acc | Δ (điểm) | CI 95% (bootstrap theo bài) | McNemar p | Δ giữ lỗi | % cùng kết luận |
+|---|---|---|---|---|---|---|---|---|---|
+| B0_vs_IMG/pred_new | t0~b0 | 407 | 68.6 | 66.8 | -1.7 | [-5.6, 2.1] | 0.4570 | -1.7 | 84.0 |
+| B0_vs_IMG/pred_new/table+chart | t0~b0 | 188 | 59.0 | 56.9 | -2.1 | [-8.7, 3.8] | 0.6271 | -2.1 | 79.8 |
+| B0_vs_IMG/pred_new/table+chart/all_claims | t0~b0 | 194 | 58.8 | 56.7 | -2.1 | [-7.8, 4.2] | 0.6271 | -2.1 | 80.4 |
+| B0_vs_IMG/pred_new/table_only | t0~b0 | 219 | 76.7 | 75.3 | -1.4 | [-6.1, 2.8] | 0.7011 | -1.4 | 87.7 |
+| B0_vs_IMG/pred_new/table_only/all_claims | t0~b0 | 291 | 73.5 | 73.9 | +0.3 | [-3.7, 4.6] | 1.0000 | +0.3 | 86.6 |
+| B0_vs_IMG/pred_new/label=Entailed | t0~b0 | 203 | 75.9 | 72.9 | -3.0 | [-8.5, 3.0] | 0.3915 | -3.0 | 83.3 |
+| B0_vs_IMG/pred_new/label=Refuted | t0~b0 | 204 | 61.3 | 60.8 | -0.5 | [-5.7, 4.9] | 1.0000 | -0.5 | 84.8 |
+| B0_vs_IMG/pred_new/all_claims | t0~b0 | 485 | 67.6 | 67.0 | -0.6 | [-4.1, 2.9] | 0.8199 | -0.6 | 84.1 |
+| B0_vs_IMG/pred_old | t0~b0 | 407 | 68.8 | 67.1 | -1.7 | [-5.5, 2.0] | 0.4570 | -1.7 | 84.0 |
+| B0_vs_IMG/pred_old/all_claims | t0~b0 | 485 | 67.8 | 67.0 | -0.8 | [-4.2, 2.7] | 0.7310 | -0.8 | 84.3 |
+| G1_vs_IMG/pred_new | t0 | 407 | 68.6 | 63.9 | -4.7 | [-9.6, 0.5] | 0.0928 | -4.7 | 71.7 |
+| G1_vs_IMG/pred_new/table+chart | t0 | 188 | 59.0 | 55.3 | -3.7 | [-12.1, 4.7] | 0.4570 | -3.7 | 65.4 |
+| G1_vs_IMG/pred_new/table+chart/all_claims | t0 | 194 | 58.8 | 55.2 | -3.6 | [-11.6, 5.0] | 0.4638 | -3.6 | 65.5 |
+| G1_vs_IMG/pred_new/table_only | t0 | 219 | 76.7 | 71.2 | -5.5 | [-11.3, 0.5] | 0.1189 | -5.5 | 77.2 |
+| G1_vs_IMG/pred_new/table_only/all_claims | t0 | 291 | 73.5 | 69.1 | -4.5 | [-10.1, 1.4] | 0.1821 | -4.5 | 72.2 |
+| G1_vs_IMG/pred_new/label=Entailed | t0 | 203 | 75.9 | 68.0 | -7.9 | [-14.1, -1.4] | 0.0328 | -7.9 | 75.4 |
+| G1_vs_IMG/pred_new/label=Refuted | t0 | 204 | 61.3 | 59.8 | -1.5 | [-8.3, 5.9] | 0.8043 | -1.5 | 68.1 |
+| G1_vs_IMG/pred_new/all_claims | t0 | 485 | 67.6 | 63.5 | -4.1 | [-9.1, 1.0] | 0.1180 | -4.1 | 69.5 |
+| G1_vs_IMG/pred_old | t0 | 407 | 68.8 | 63.9 | -4.9 | [-10.0, 0.5] | 0.0773 | -4.9 | 71.5 |
+| G1_vs_IMG/pred_old/all_claims | t0 | 485 | 67.8 | 63.3 | -4.5 | [-9.5, 0.4] | 0.0840 | -4.5 | 69.5 |
+| X5_vs_IMG/pred_new | t0 | 407 | 68.6 | 65.1 | -3.4 | [-9.7, 2.7] | 0.2649 | -3.4 | 66.6 |
+| X5_vs_IMG/pred_new/table+chart | t0 | 188 | 59.0 | 57.4 | -1.6 | [-10.5, 6.8] | 0.8126 | -1.6 | 62.2 |
+| X5_vs_IMG/pred_new/table+chart/all_claims | t0 | 194 | 58.8 | 57.7 | -1.0 | [-10.0, 8.0] | 0.9076 | -1.0 | 61.9 |
+| X5_vs_IMG/pred_new/table_only | t0 | 219 | 76.7 | 71.7 | -5.0 | [-12.6, 2.8] | 0.2145 | -5.0 | 70.3 |
+| X5_vs_IMG/pred_new/table_only/all_claims | t0 | 291 | 73.5 | 70.4 | -3.1 | [-9.4, 3.5] | 0.4018 | -3.1 | 68.7 |
+| X5_vs_IMG/pred_new/label=Entailed | t0 | 203 | 75.9 | 60.1 | -15.8 | [-23.1, -8.0] | 0.0001 | -15.8 | 66.5 |
+| X5_vs_IMG/pred_new/label=Refuted | t0 | 204 | 61.3 | 70.1 | +8.8 | [0.5, 16.9] | 0.0385 | +8.8 | 66.7 |
+| X5_vs_IMG/pred_new/all_claims | t0 | 485 | 67.6 | 65.4 | -2.3 | [-7.7, 3.5] | 0.4364 | -2.3 | 66.0 |
+| X5_vs_IMG/pred_old | t0 | 407 | 68.8 | 65.1 | -3.7 | [-9.9, 2.6] | 0.2281 | -3.7 | 66.8 |
+| X5_vs_IMG/pred_old/all_claims | t0 | 485 | 67.8 | 65.2 | -2.7 | [-8.1, 3.1] | 0.3473 | -2.7 | 66.4 |
+| X5I_vs_IMG/pred_new | t0 | 407 | 68.6 | 67.8 | -0.7 | [-5.4, 3.9] | 0.8454 | -0.7 | 74.2 |
+| X5I_vs_IMG/pred_new/table+chart | t0 | 188 | 59.0 | 57.4 | -1.6 | [-8.9, 5.3] | 0.7914 | -1.6 | 69.7 |
+| X5I_vs_IMG/pred_new/table+chart/all_claims | t0 | 194 | 58.8 | 57.2 | -1.5 | [-8.8, 5.8] | 0.7914 | -1.5 | 70.6 |
+| X5I_vs_IMG/pred_new/table_only | t0 | 219 | 76.7 | 76.7 | +0.0 | [-6.5, 6.3] | 1.0000 | +0.0 | 78.1 |
+| X5I_vs_IMG/pred_new/table_only/all_claims | t0 | 291 | 73.5 | 73.2 | -0.3 | [-5.9, 4.9] | 1.0000 | -0.3 | 79.7 |
+| X5I_vs_IMG/pred_new/label=Entailed | t0 | 203 | 75.9 | 68.5 | -7.4 | [-14.0, -0.5] | 0.0534 | -7.4 | 73.9 |
+| X5I_vs_IMG/pred_new/label=Refuted | t0 | 204 | 61.3 | 67.2 | +5.9 | [-1.0, 12.8] | 0.1263 | +5.9 | 74.5 |
+| X5I_vs_IMG/pred_new/all_claims | t0 | 485 | 67.6 | 66.8 | -0.8 | [-5.3, 3.9] | 0.7807 | -0.8 | 76.1 |
+| X5I_vs_IMG/pred_old | t0 | 407 | 68.8 | 67.8 | -1.0 | [-5.6, 3.7] | 0.7709 | -1.0 | 74.0 |
+| X5I_vs_IMG/pred_old/all_claims | t0 | 485 | 67.8 | 66.8 | -1.0 | [-5.4, 3.7] | 0.7093 | -1.0 | 76.3 |
+| X5_vs_G1/pred_new | t0 | 407 | 63.9 | 65.1 | +1.2 | [-4.2, 7.5] | 0.7228 | +1.2 | 68.3 |
+| X5_vs_G1/pred_new/table+chart | t0 | 188 | 55.3 | 57.4 | +2.1 | [-5.7, 10.8] | 0.7122 | +2.1 | 63.8 |
+| X5_vs_G1/pred_new/table+chart/all_claims | t0 | 194 | 55.2 | 57.7 | +2.6 | [-6.2, 11.1] | 0.6254 | +2.6 | 64.4 |
+| X5_vs_G1/pred_new/table_only | t0 | 219 | 71.2 | 71.7 | +0.5 | [-7.0, 7.6] | 1.0000 | +0.5 | 72.1 |
+| X5_vs_G1/pred_new/table_only/all_claims | t0 | 291 | 69.1 | 70.4 | +1.4 | [-5.0, 7.8] | 0.7275 | +1.4 | 74.6 |
+| X5_vs_G1/pred_new/label=Entailed | t0 | 203 | 68.0 | 60.1 | -7.9 | [-14.8, -1.0] | 0.0519 | -7.9 | 69.5 |
+| X5_vs_G1/pred_new/label=Refuted | t0 | 204 | 59.8 | 70.1 | +10.3 | [2.3, 17.9] | 0.0139 | +10.3 | 67.2 |
+| X5_vs_G1/pred_new/all_claims | t0 | 485 | 63.5 | 65.4 | +1.9 | [-3.3, 6.5] | 0.5006 | +1.9 | 70.5 |
+| X5_vs_G1/pred_old | t0 | 407 | 63.9 | 65.1 | +1.2 | [-4.2, 7.5] | 0.7228 | +1.2 | 68.8 |
+| X5_vs_G1/pred_old/all_claims | t0 | 485 | 63.3 | 65.2 | +1.9 | [-3.3, 6.5] | 0.5006 | +1.9 | 70.9 |
+| X5I_vs_X5/pred_new | t0 | 407 | 65.1 | 67.8 | +2.7 | [-3.0, 8.0] | 0.3594 | +2.7 | 70.5 |
+| X5I_vs_X5/pred_new/table+chart | t0 | 188 | 57.4 | 57.4 | +0.0 | [-7.9, 7.8] | 1.0000 | +0.0 | 66.5 |
+| X5I_vs_X5/pred_new/table+chart/all_claims | t0 | 194 | 57.7 | 57.2 | -0.5 | [-8.5, 7.8] | 1.0000 | -0.5 | 66.0 |
+| X5I_vs_X5/pred_new/table_only | t0 | 219 | 71.7 | 76.7 | +5.0 | [-2.2, 11.8] | 0.1849 | +5.0 | 74.0 |
+| X5I_vs_X5/pred_new/table_only/all_claims | t0 | 291 | 70.4 | 73.2 | +2.7 | [-3.4, 9.3] | 0.4397 | +2.7 | 71.8 |
+| X5I_vs_X5/pred_new/label=Entailed | t0 | 203 | 60.1 | 68.5 | +8.4 | [0.5, 15.7] | 0.0498 | +8.4 | 66.5 |
+| X5I_vs_X5/pred_new/label=Refuted | t0 | 204 | 70.1 | 67.2 | -2.9 | [-10.2, 4.1] | 0.4885 | -2.9 | 74.5 |
+| X5I_vs_X5/pred_new/all_claims | t0 | 485 | 65.4 | 66.8 | +1.4 | [-3.8, 6.7] | 0.6208 | +1.4 | 69.5 |
+| X5I_vs_X5/pred_old | t0 | 407 | 65.1 | 67.8 | +2.7 | [-3.0, 8.0] | 0.3594 | +2.7 | 70.8 |
+| X5I_vs_X5/pred_old/all_claims | t0 | 485 | 65.2 | 66.8 | +1.6 | [-3.4, 6.6] | 0.5598 | +1.6 | 70.3 |
+
+Đọc: `A_vs_B`: B là tham chiếu, Δ > 0 nghĩa là A tốt hơn B. Chỉ coi là khác biệt khi CI không chứa 0 và p < 0,05. pred_old là cách chấm của paper; dùng để đối chiếu, không dùng kết luận.
+
+[report] → outputs/runs/20261219_x5i_cloud_t0_validation_c630eadb/eval/verdict_report.md
+Kết quả: outputs/runs/20261219_x5i_cloud_t0_validation_c630eadb/eval/verdict_report.md, mục 3 (G1_vs_B0, G1_vs_IMG)
+
+Log: logs/x1_cloud_report_20261219_070418.log

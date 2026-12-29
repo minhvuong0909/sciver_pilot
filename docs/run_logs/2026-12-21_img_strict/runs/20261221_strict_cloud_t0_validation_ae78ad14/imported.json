@@ -1,0 +1,20 @@
+{
+  "IMG": {
+    "src_run_id": "20261219_final_cloud_t0_validation_92a98c96",
+    "src_git_commit": "37d4be9ced075fdacbd29ef528267943d35a95ae",
+    "files": {
+      "verifier_outputs.jsonl": "afd0bfc8a9c17aac02e036bb9076f90a411b0099f7c220f2fbd5da94515c7cec",
+      "verifier_requests.jsonl": "1314cda12a1843349a8d54e42c2478c6517af0e7bfc2014b0cc1356f3c5c82f0"
+    },
+    "n_outputs": 1000
+  },
+  "X5IC": {
+    "src_run_id": "20261219_final_cloud_t0_validation_92a98c96",
+    "src_git_commit": "37d4be9ced075fdacbd29ef528267943d35a95ae",
+    "files": {
+      "verifier_outputs.jsonl": "b99974ae1b0da6beea49ab56f33ae2b7939c5b30ff758cd7254c0c290bf226e2",
+      "verifier_requests.jsonl": "0ffbcd869d65ac5eeb72b351b18822801688c124e2712e1432a192554c6535d1"
+    },
+    "n_outputs": 1000
+  }
+}
