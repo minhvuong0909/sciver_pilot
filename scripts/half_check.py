@@ -22,12 +22,15 @@ def half_of(paper_id: str) -> int:
 
 
 def read_preds(path: Path) -> dict[str, bool | None]:
+    """Chỉ bỏ claim lỗi chạy. Không đọc được đáp án thì giữ None: tính là sai, như verdict_report."""
     out = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         if line.strip():
             r = json.loads(line)
-            if r.get("sample_name", "t0") in ("t0", "b0") and r.get("status", "ok") == "ok":
-                out[r["claim_id"]] = r.get("pred_new")
+            if r.get("sample_name", "t0") in ("t0", "b0"):
+                out.pop(r["claim_id"], None)                   # bản ghi sau thắng
+                if r.get("status", "ok") != "error":
+                    out[r["claim_id"]] = r.get("pred_new")
     return out
 
 
@@ -60,9 +63,12 @@ def main() -> int:
     paper = {c["claim_id"]: c["paper_id"] for c in map(json.loads, (x.work / "claims_input.jsonl").read_text(encoding="utf-8").splitlines())}
     A, B = read_preds(x.run_dir / x.a / "verifier_outputs.jsonl"), read_preds(x.run_dir / x.b / "verifier_outputs.jsonl")
     for name, keep in ((f"nửa {x.half}", lambda i: half_of(paper[i]) == x.half), ("mọi claim (tham khảo)", lambda i: True)):
-        ids = [i for i in A if i in B and A[i] is not None and B[i] is not None and keep(i)]
+        ids = [i for i in A if i in B and keep(i)]
         print(f"\n== {name}: n = {len(ids)}")
         for lab, sel in (("tất cả", ids), ("Entailed", [i for i in ids if gold[i]]), ("Refuted", [i for i in ids if not gold[i]])):
+            if not sel:
+                print(f"[{lab}] n=0")
+                continue
             oka = {i: int(A[i] == gold[i]) for i in sel}
             okb = {i: int(B[i] == gold[i]) for i in sel}
             f = sum(oka[i] and not okb[i] for i in sel)
