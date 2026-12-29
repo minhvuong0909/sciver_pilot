@@ -5,16 +5,25 @@
 #               Chỉ đọc lại ảnh nền đen và ảnh bị cắt; ảnh khác chép bảng của X5IC
 #   X5IC_ROUND  như X5IC_FIX, cùng ô, cùng bảng; chỉ khác LỜI ghi chú: lời dặn ở đầu khối và khoảng do làm tròn
 #   X5IC_FAKE   như X5IC, mỗi biểu đồ nhận bảng của biểu đồ thuộc bài khác, cỡ gần nhất
+#   X5IC_ROUND_FAKE  như X5IC_ROUND (cùng lời dặn, cùng ghi chú bảng), tráo bảng biểu đồ như X5IC_FAKE
 # Ảnh đưa verifier và prompt SciVer giống hệt nhau ở mọi điều kiện.
 #
 # TIÊU CHÍ (góc nhìn t0, đã trừ 78 claim trong danh sách loại). "Đạt" = Δ > 0, McNemar chính xác p < 0,05 VÀ CI 95%
 # bootstrap theo bài (1.000 lần, seed 2026) nằm hẳn trên 0. Không đạt: "chưa kết luận được".
-#   1. "X5IC_ROUND_vs_X5IC_FIX/pred_new" (922 claim): đạt, VÀ ".../label=Entailed" có Δ > 0, VÀ ".../label=Refuted" có CI
+#   CHÍNH, bản cuối là X5IC_ROUND:
+#   1. "X5IC_ROUND_vs_IMG/pred_new" (922 claim): đạt thì được nói thêm ghi chú có lợi so với chỉ đưa ảnh.
+#   2. "X5IC_ROUND_vs_X5IC_ROUND_FAKE/pred_new/has_chart" (703 claim): đạt thì được nói lợi ích đến từ NỘI DUNG số liệu
+#      biểu đồ, không phải từ lời dặn hay việc có thêm chữ.
+#   Chỉ khi đạt CẢ HAI mới được viết "ghi chú số liệu có ích cho Qwen2.5-VL-7B". Chỉ đạt 1: có lợi nhưng chưa rõ nhờ số
+#   liệu. Chỉ đạt 2: model có dùng số liệu nhưng chưa chứng minh ghi chú có lợi. Các mục 3, 4, 5 không thay được 1 và 2.
+#   TỪNG PHẦN:
+#   3. "X5IC_ROUND_vs_X5IC_FIX/pred_new" (922 claim): đạt, VÀ ".../label=Entailed" có Δ > 0, VÀ ".../label=Refuted" có CI
 #      không nằm hẳn dưới 0, VÀ d′ tăng. Đủ cả bốn mới được nói sửa lời ghi chú có ích. Entailed tăng mà Refuted giảm
 #      tương ứng và d′ không tăng: chỉ là model dễ dãi hơn.
-#   2. "X5IC_FIX_vs_X5IC/pred_new/has_chart" (703 claim): đạt thì được nói sửa đầu vào khi đọc biểu đồ có ích.
-#   3. "X5IC_vs_X5IC_FAKE/pred_new/has_chart": đạt thì được nói model dùng NỘI DUNG số liệu biểu đồ.
-#   Báo kèm: mọi điều kiện so với IMG, B0, từng nhãn. X5IC_ROUND gộp lời dặn và khoảng làm tròn, không tách hai phần này.
+#   4. "X5IC_FIX_vs_X5IC/pred_new/has_chart" (703 claim): đạt thì được nói sửa đầu vào khi đọc biểu đồ có ích.
+#   5. "X5IC_vs_X5IC_FAKE/pred_new/has_chart": như mục 2 cho bản X5IC cũ.
+#   Báo kèm: X5IC* so với B0 (góc nhìn "b0~t0"; chỉ được nói hơn code gốc SciVer khi "X5IC_ROUND_vs_B0/pred_new" cũng đạt),
+#   mọi điều kiện so với IMG, từng nhãn. X5IC_ROUND gộp lời dặn và khoảng làm tròn, không tách hai phần này.
 #   Không sửa lời ghi chú theo kết quả lượt này. Không dùng tập test.
 #
 # Chạy (dùng prep có sẵn data/processed_full, KHÔNG chạy lại prep; hỏi người cầm máy trước):
@@ -24,12 +33,13 @@
 base: x1_cloud_full_t0.yaml
 experiment: x5ic_7b_t0
 verifier:
-  table_conditions: [IMG, X5IC, X5IC_FIX, X5IC_ROUND, X5IC_FAKE]   # giữ thứ tự: điều kiện sau dùng kết quả của điều kiện trước
+  table_conditions: [IMG, X5IC, X5IC_FIX, X5IC_ROUND, X5IC_FAKE, X5IC_ROUND_FAKE]   # giữ thứ tự: điều kiện sau dùng kết quả của điều kiện trước
   reuse_identical:                                                 # request giống hệt nền → chép, không sinh lại
     X5IC: IMG
     X5IC_FIX: [X5IC, IMG]
     X5IC_ROUND: [X5IC_FIX, X5IC, IMG]
     X5IC_FAKE: [X5IC, IMG]
+    X5IC_ROUND_FAKE: [X5IC_ROUND, X5IC_FIX, X5IC, IMG]
   log_claims: all
 eval:
   reference: IMG

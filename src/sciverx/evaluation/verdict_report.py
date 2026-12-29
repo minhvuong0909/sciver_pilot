@@ -17,6 +17,7 @@ from __future__ import annotations
 from pathlib import Path
 from statistics import NormalDist, mean, pstdev
 
+from sciverx.chart_readings import X5IC_ALL
 from sciverx.evaluation.retrieval_metrics import evidence_kind
 from sciverx.evaluation.stats import cluster_bootstrap_diff, mcnemar_exact
 from sciverx.evaluation.verdict_metrics import accuracy_f1, condition_summary, majority
@@ -26,7 +27,7 @@ from sciverx.utils.io import read_jsonl
 
 SEEDS = ("t1_s1", "t1_s2", "t1_s3")
 ORDER = ("B0", "IMG", "IMG_WHITE", "G0", "G1", "X5", "X5I", "C1", "X5IC", "X5IC_FIX", "X5IC_ROUND",
-         "X5IC_FAKE", "E0", "E1", "POT", "POT_NOEXEC")
+         "X5IC_FAKE", "X5IC_ROUND_FAKE", "E0", "E1", "POT", "POT_NOEXEC")
 
 
 def load_conditions(run_dir: Path) -> dict[str, list[VerifierOutput]]:
@@ -173,9 +174,12 @@ def build_report(run_dir: Path, golds: dict[str, GoldInfo], paper_of: dict[str, 
     if reference != "X5" and {"X5I", "X5"} <= set(conds):
         pairs.append(("X5I", "X5"))                  # cùng ghi chú, chỉ khác bảng ảnh hay chữ
     # bảng đúng hay của biểu đồ khác; sửa ảnh và token khi đọc biểu đồ; sửa lời ghi chú
-    for name, ref in (("X5IC", "X5IC_FAKE"), ("X5IC_FIX", "X5IC"), ("X5IC_ROUND", "X5IC_FIX")):
+    for name, ref in (("X5IC", "X5IC_FAKE"), ("X5IC_FIX", "X5IC"), ("X5IC_ROUND", "X5IC_FIX"),
+                      ("X5IC_ROUND", "X5IC_ROUND_FAKE")):
         if reference != ref and {name, ref} <= set(conds):
             pairs.append((name, ref))
+    if reference != "B0" and "B0" in conds:          # code gốc, khi mốc là IMG (góc nhìn "b0~t0")
+        pairs += [(name, "B0") for name in conds if name in X5IC_ALL]
     kinds = sorted({evidence_kind(golds[o.claim_id]) for outs in conds.values() for o in outs})
     for name, ref in pairs:
         for use in ("pred_new", "pred_old"):

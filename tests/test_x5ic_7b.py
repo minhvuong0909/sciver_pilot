@@ -1,4 +1,4 @@
-"""X5IC_FIX, X5IC_ROUND, X5IC_FAKE: verifier tự làm mọi bước, không dùng model khác."""
+"""X5IC_FIX, X5IC_ROUND, X5IC_FAKE, X5IC_ROUND_FAKE: verifier tự làm mọi bước, không dùng model khác."""
 
 import argparse
 import io
@@ -9,6 +9,7 @@ from PIL import Image
 
 from sciverx import cli
 from sciverx.chart_assist import NOTES_LABEL
+from sciverx.chart_readings import ReadingsError
 from sciverx.config import load_config
 from sciverx.evaluation.gold_access import load_gold
 from sciverx.evaluation.verdict_report import build_report
@@ -25,9 +26,10 @@ from test_x5_oracle_assist import _assist, _responder
 
 
 def _setup(root, tmp_path, second):
-    cfg = _cfg(root, tmp_path, "S-oracle", ["IMG", "X5IC", "X5IC_FIX", "X5IC_ROUND", "X5IC_FAKE"])
+    cfg = _cfg(root, tmp_path, "S-oracle", ["IMG", "X5IC", "X5IC_FIX", "X5IC_ROUND", "X5IC_FAKE", "X5IC_ROUND_FAKE"])
     cfg["verifier"]["reuse_identical"] = {"X5IC": "IMG", "X5IC_FIX": ["X5IC", "IMG"],
-                                          "X5IC_ROUND": ["X5IC_FIX", "X5IC", "IMG"], "X5IC_FAKE": ["X5IC", "IMG"]}
+                                          "X5IC_ROUND": ["X5IC_FIX", "X5IC", "IMG"], "X5IC_FAKE": ["X5IC", "IMG"],
+                                          "X5IC_ROUND_FAKE": ["X5IC_ROUND", "X5IC_FIX", "X5IC", "IMG"]}
     cfg["x5"], cfg["c1"] = {"calculator": True, "max_retries": 1}, {"max_chart_tokens": 1536}
     cfg["x5ic_fix"] = {"max_chart_tokens": 3072}
     for p in (root / "images").glob("*.png"):
@@ -70,28 +72,35 @@ def test_same_reader_white_background_and_swapped_tables(mini_sciver, tmp_path):
     cfg, llm = _setup(mini_sciver, tmp_path, (160, 160, 160)), LLM()
     d = _run(cfg, llm)
     assert sorted(llm.reads) == [(0, 1536), (160, 1536), (260, 3072)]      # FIX chỉ đọc lại ảnh nền đen; FAKE không đọc
-    img, x, fix, rnd, fake = (_reqs(d, c) for c in ("IMG", "X5IC", "X5IC_FIX", "X5IC_ROUND", "X5IC_FAKE"))
+    img, x, fix, rnd, fake, rfake = (_reqs(d, c) for c in ("IMG", "X5IC", "X5IC_FIX", "X5IC_ROUND", "X5IC_FAKE",
+                                                           "X5IC_ROUND_FAKE"))
     n = 0
     for c in img:
-        assert all(r[c].text.endswith(img[c].text) for r in (x, fix, rnd, fake))   # prompt gốc không đổi một chữ
+        assert all(r[c].text.endswith(img[c].text) for r in (x, fix, rnd, fake, rfake))   # prompt gốc không đổi một chữ
         if fix[c].text == img[c].text:
             assert rnd[c].text == img[c].text                                    # không có ghi chú thì không có lời dặn
         else:
             assert rnd[c].text.startswith(ROUND_PREFIX)
             if COMPUTED_LABEL not in fix[c].text:
                 assert rnd[c].text == ROUND_PREFIX + "\n\n" + fix[c].text        # cùng ô, cùng bảng biểu đồ
-        assert len({tuple(r[c].image_sha256) for r in (img, x, fix, rnd, fake)}) == 1   # ảnh cho verifier không đổi
+        assert len({tuple(r[c].image_sha256) for r in (img, x, fix, rnd, fake, rfake)}) == 1   # ảnh cho verifier không đổi
         if NOTES_LABEL in x[c].text:
             n += 1
             assert ("S0 |" in x[c].text) == ("S160" in fake[c].text) == ("S260" in fix[c].text)
+            swap = {"S260": "S160", "260.5": "160.5"} if "S260" in rnd[c].text else {"S160": "S260", "160.5": "260.5"}
+            want = rnd[c].text
+            for a, b in swap.items():
+                want = want.replace(a, b)
+            assert rfake[c].text == want != rnd[c].text                          # chỉ khác bảng biểu đồ, là bảng của FIX
         else:
-            assert x[c].text == fix[c].text == fake[c].text
+            assert x[c].text == fix[c].text == fake[c].text and rfake[c].text == rnd[c].text
     assert n >= 2
     before = (len(llm.reads), llm.verify)
     _run(cfg, llm)
     assert (len(llm.reads), llm.verify) == before                              # chạy lại không gọi model
     rep = build_report(d, load_gold(work_dir(cfg) / "gold.jsonl"), None)["compare"]
-    for k in ("X5IC_vs_IMG", "X5IC_vs_X5IC_FAKE", "X5IC_FIX_vs_X5IC", "X5IC_ROUND_vs_X5IC_FIX", "X5IC_ROUND_vs_IMG"):
+    for k in ("X5IC_vs_IMG", "X5IC_vs_X5IC_FAKE", "X5IC_FIX_vs_X5IC", "X5IC_ROUND_vs_X5IC_FIX", "X5IC_ROUND_vs_IMG",
+              "X5IC_ROUND_vs_X5IC_ROUND_FAKE"):
         assert rep[f"{k}/pred_new/has_chart"]["t0"]["n"] >= 1
 
 
@@ -102,7 +111,14 @@ def test_truncated_chart_is_reread_with_more_tokens(mini_sciver, tmp_path):
     assert sorted(llm.reads) == [(0, 1536), (90, 1536), (90, 3072), (260, 3072)]
 
 
-@pytest.mark.parametrize("cond", ["X5IC_FIX", "X5IC_ROUND", "X5IC_FAKE"])
+def test_round_fake_needs_the_fixed_tables(mini_sciver, tmp_path):
+    cfg = _setup(mini_sciver, tmp_path, (160, 160, 160))
+    cfg["verifier"]["table_conditions"] = ["IMG", "X5IC", "X5IC_ROUND_FAKE"]
+    with pytest.raises(ReadingsError, match="X5IC_FIX chưa đọc 1 ảnh"):      # không lặng lẽ tráo bảng đọc từ nền đen
+        _run(cfg, LLM())
+
+
+@pytest.mark.parametrize("cond", ["X5IC_FIX", "X5IC_ROUND", "X5IC_FAKE", "X5IC_ROUND_FAKE"])
 def test_needs_x5ic_first(mini_sciver, tmp_path, cond):
     cfg = _setup(mini_sciver, tmp_path, (160, 160, 160))
     cfg["verifier"]["table_conditions"] = ["IMG", cond]
@@ -116,6 +132,7 @@ def test_config_keeps_reported_x5ic():
     assert new["c1"] == {"notes_version": 1, **old["c1"]} and new["x5"] == old["x5"]
     assert new["verifier"]["model"] == "Qwen/Qwen2.5-VL-7B-Instruct"
     assert {"IMG", *new["verifier"]["reuse_identical"]} == set(new["verifier"]["table_conditions"])
+    assert "X5IC_ROUND_FAKE" in new["verifier"]["table_conditions"] and new["eval"]["reference"] == "IMG"
 
 
 def _op(text, value=None):

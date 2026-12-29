@@ -10,7 +10,7 @@ import html
 import json
 from pathlib import Path
 
-from sciverx.chart_readings import FAKE, FIX, ROUND
+from sciverx.chart_readings import FIX, ROUND
 from sciverx.evaluation import number_match as nm
 from sciverx.evaluation.compare_log import (CONDS, DISCLAIMER, GAIN, KEEP_BAD, KEEP_OK, LOSS, NUMBER_SOURCES, PAIRS, WHITE,
                                             parse_table)
@@ -140,9 +140,8 @@ def claim_html(r: dict, numbers: list[dict], charts: dict[str, dict], g1: dict) 
 
     L.append("<h3>4. Ghi chú đã đưa verifier</h3><p class=cap>Tô các dòng khác với cột bên trái (cột đầu: khác với cột thứ hai).</p>"
              + note_columns(r["note_blocks"], views))
-    sw = _of(src, "swapped_table")
-    if sw and sw["text"]:
-        L.append(f'<details><summary>Bảng tráo của {esc(FAKE)}</summary><div class=resp>{esc(sw["text"])}</div></details>')
+    for sw in (s for s in src if s["type"] == "swapped_table" and s["text"]):
+        L.append(f'<details><summary>Bảng tráo của {esc(sw["condition"])}</summary><div class=resp>{esc(sw["text"])}</div></details>')
 
     L.append(f"<h3>5. Số trong claim có ở nguồn nào</h3><p class=cap>{esc(DISCLAIMER)}</p>")
     for name, key in (("Có ở bản đọc biểu đồ trước, mất ở bản sau", "chart_numbers_lost"),

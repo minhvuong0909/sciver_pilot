@@ -11,7 +11,7 @@ import pytest
 from sciverx import cli
 from sciverx.chart_assist import NOTES_LABEL
 from sciverx.evaluation import number_match as nm
-from sciverx.evaluation.compare_log import (FAKE, FIX, GAIN, KEEP_BAD, KEEP_OK, LOSS, ROUND, chart_row, check_report,
+from sciverx.evaluation.compare_log import (FAKE, FIX, GAIN, KEEP_BAD, KEEP_OK, LOSS, ROUND, ROUND_FAKE, chart_row, check_report,
                                             result_text, table_change, transition)
 from sciverx.llm import LLMResponse
 from sciverx.m1_prepare import work_dir
@@ -138,7 +138,7 @@ def _strip_new_fields(run):
 
 def test_old_logs_resume_without_model_calls_and_still_compare(done):
     _strip_new_fields(done.run)
-    before = {c: (done.run / c / "verifier_requests.jsonl").read_bytes() for c in ("X5IC", FIX, ROUND, FAKE)}
+    before = {c: (done.run / c / "verifier_requests.jsonl").read_bytes() for c in ("X5IC", FIX, ROUND, FAKE, ROUND_FAKE)}
     llm = Answers()
     _run(done.cfg, llm)
     assert not llm.reads and not llm.verify
@@ -157,7 +157,7 @@ def test_structured_notes_are_logged_but_never_sent(done):
     assert [(c["cell_id"], c["row_header"], c["text_norm"]) for c in r["cells"]] == [("r1c1", "BERT", "90.9"), ("r2c1", "Ours", "92.4")]
     assert r["checks"] and all(ln in r["notes"] for c in r["checks"] for ln in c["lines"])
     assert all(ln in r["notes_round"] for c in r["checks"] for ln in c["lines_round"])
-    for c in ("X5IC", FIX, ROUND, FAKE):
+    for c in ("X5IC", FIX, ROUND, FAKE, ROUND_FAKE):
         text = (done.run / c / "verifier_requests.jsonl").read_text(encoding="utf-8")
         assert "cell_id" not in text and "evidence_values" not in text
 
@@ -185,7 +185,7 @@ def test_transition_counts_unparsed_answers_as_wrong():
 
 
 def test_sources_name_every_source_and_who_saw_it(done):
-    everyone = ["B0", "IMG", "X5IC", FIX, ROUND, FAKE]
+    everyone = ["B0", "IMG", "X5IC", FIX, ROUND, FAKE, ROUND_FAKE]
     s = {}
     for x in done.claims["validation-3"]["sources"]:              # một biểu đồ + một bảng
         s.setdefault(x["type"], []).append(x)
@@ -196,9 +196,10 @@ def test_sources_name_every_source_and_who_saw_it(done):
     assert s["table_text_g1"][0]["seen_by"] == [] and "92.4" in s["table_text_g1"][0]["text"]
     assert s["chart_before"][0]["seen_by"] == ["X5IC"] and s["chart_after"][0]["seen_by"] == [FIX, ROUND]
     assert s["swapped_table"][0]["seen_by"] == [FAKE] and "S0" in s["swapped_table"][0]["text"]
+    assert s["swapped_table"][1]["seen_by"] == [ROUND_FAKE] and "S260" in s["swapped_table"][1]["text"]
     assert "Our model reaches 92.4 F1." in s["context"][0]["text"]
     m4 = next(x for x in done.claims["validation-0"]["sources"] if x["type"] == "m4_cells")
-    assert m4["align_status"] == "matched" and m4["seen_by"] == ["X5IC", FIX, ROUND, FAKE]
+    assert m4["align_status"] == "matched" and m4["seen_by"] == ["X5IC", FIX, ROUND, FAKE, ROUND_FAKE]
     blocks = done.claims["validation-3"]["note_blocks"]
     assert NOTES_LABEL in blocks["X5IC"] and "Final answer" not in blocks["X5IC"] and "Claim:" not in blocks["X5IC"]
 
@@ -313,7 +314,9 @@ def test_summary_matches_verdict_report(done):
     d = build(done.cfg, done.run, done.out)
     assert {p: v["report"] for p, v in d["pairs"].items()} == {
         ("B0", "IMG"): "khớp", ("IMG", "X5IC"): "khớp", ("X5IC", FIX): "khớp", (FIX, ROUND): "khớp",
-        ("B0", ROUND): "báo cáo không có cặp này", (FAKE, "X5IC"): "khớp"}
+        ("B0", ROUND): "khớp", (FAKE, "X5IC"): "khớp", ("IMG", ROUND): "khớp", (ROUND_FAKE, ROUND): "khớp"}
+    for c in ("X5IC", FIX, ROUND, FAKE, ROUND_FAKE):                 # config hứa so mọi X5IC* với code gốc
+        assert rep["compare"][f"{c}_vs_B0/pred_new"]["b0~t0"]["mcnemar_p"] is not None
     r = rep["compare"]["X5IC_vs_IMG/pred_new"]["t0"]
     row = d["pairs"]["IMG", "X5IC"]["main"]["Tất cả"]
     assert row["n"] == r["n"] == 4 and row["correct_a"] / 4 == r["acc_a"] and row["correct_b"] / 4 == r["acc_b"]   # đã trừ validation-4

@@ -18,7 +18,7 @@ from collections import Counter
 from pathlib import Path
 
 from sciverx.chart_assist import CHART_PROMPT_VERSION, NOTES_LABEL, _cells, _is_separator
-from sciverx.chart_readings import FAKE, FIX, ROUND
+from sciverx.chart_readings import FAKE, FIX, ROUND, ROUND_FAKE, ROUND_NOTES
 from sciverx.data.loader import load_paper, prepare_context
 from sciverx.evaluation import number_match as nm
 from sciverx.evaluation.gold_access import load_gold
@@ -35,8 +35,9 @@ from sciverx.verifier.build_inputs import _caption
 from sciverx.verifier.run_vllm import image_size, preprocess_image, preprocess_image_white
 from sciverx.verifier.white_background import needs_white_background
 
-CONDS = ("B0", "IMG", "X5IC", FIX, ROUND, FAKE)
-PAIRS = (("B0", "IMG"), ("IMG", "X5IC"), ("X5IC", FIX), (FIX, ROUND), ("B0", ROUND), (FAKE, "X5IC"))
+CONDS = ("B0", "IMG", "X5IC", FIX, ROUND, FAKE, ROUND_FAKE)
+PAIRS = (("B0", "IMG"), ("IMG", "X5IC"), ("X5IC", FIX), (FIX, ROUND), ("B0", ROUND), (FAKE, "X5IC"), ("IMG", ROUND),
+         (ROUND_FAKE, ROUND))
 WHITE = ("IMG", "IMG_WHITE")
 GAIN, LOSS, KEEP_OK, KEEP_BAD = "sai→đúng", "đúng→sai", "giữ đúng", "giữ sai"
 DISCLAIMER = ("Bảng số chỉ cho biết một số của claim có XUẤT HIỆN ở nguồn hay không. Cùng một số có thể thuộc dòng, cột hay "
@@ -481,7 +482,7 @@ def _claim(i: str, claim: ClaimInput, gold: GoldInfo, cfg: dict, root: Path, mai
         missing["ghi chú M4/M5 thiếu cells, checks (log của code cũ): lấy lại từ chữ, không có mã ô"] += 1
 
     def saw_notes(c: str) -> bool:
-        text = (rec or {}).get("notes_round" if c == ROUND else "notes")
+        text = (rec or {}).get("notes_round" if c in ROUND_NOTES else "notes")
         if not text:
             return False
         if blocks[c] is not None:
@@ -511,10 +512,12 @@ def _claim(i: str, claim: ClaimInput, gold: GoldInfo, cfg: dict, root: Path, mai
                 entries[name] = None
             elif entries[name] is not None:
                 entries[name] += chart_entries(f"item {k}", table)
-    if FAKE in noted and any(v["item_type"] != "table" for _, v in items):
-        b = blocks[FAKE]
+    for c in (FAKE, ROUND_FAKE):
+        if c not in noted or all(v["item_type"] == "table" for _, v in items):
+            continue
+        b = blocks[c]
         swapped = b[b.index(NOTES_LABEL):] if b and NOTES_LABEL in b else ("" if b is not None else None)
-        sources.append({"type": "swapped_table", "text": swapped, "seen_by": [FAKE] if swapped else []})
+        sources.append({"type": "swapped_table", "condition": c, "text": swapped, "seen_by": [c] if swapped else []})
 
     nums, lost, gained = [], [], []
     for n in nm.claim_numbers(claim.text):

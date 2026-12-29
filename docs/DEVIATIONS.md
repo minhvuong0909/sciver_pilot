@@ -172,8 +172,9 @@ Kế hoạch ban đầu: IMG của pipeline ở T=0 phải trùng kết luận v
 - Chia 515 claim theo bài thành hai nửa, chốt TRƯỚC khi xem nhãn từng claim (`scripts/half_check.py`, 13:20 UTC). Chẩn đoán chỉ trên nửa A (250 claim): Entailed nửa A không tụt (67,7 → 70,7); trong 17 claim đúng bị bác có các trường hợp model coi giá trị đọc xấp xỉ là mâu thuẫn với số của claim. Bảng trông bịa không phải nguyên nhân (bỏ chúng chỉ làm mất claim sai được bắt), nên không lọc bảng.
 - Bản 2: `c1.notes_version: 2` thêm "~" trước mỗi giá trị số; `c1.max_chart_tokens: 3072` đọc lại 70 ảnh bị cắt; `c1.reuse_cache` dùng lại bảng của lượt trước cho ảnh khác (cùng prompt đọc biểu đồ, T=0, không thấy claim). Prompt SciVer và prompt đọc biểu đồ không đổi.
 - Kiểm trên nửa B (265 claim) theo tiêu chí trong config. Nửa A đã bị xem nên số trên nửa A và cả 515 claim chỉ là tham khảo.
+- `half_check.py` tính câu không đọc được đáp án là SAI, như `verdict_report` (trước đây bỏ claim đó khỏi cả hai bên); chỉ bỏ claim lỗi chạy.
 
-## X5IC_FIX, X5IC_ROUND, X5IC_FAKE (`x5ic_7b_t0.yaml`)
+## X5IC_FIX, X5IC_ROUND, X5IC_FAKE, X5IC_ROUND_FAKE (`x5ic_7b_t0.yaml`)
 
 Mọi bước dùng model vẫn do Qwen2.5-VL-7B làm. Ảnh đưa verifier và prompt SciVer không đổi.
 
@@ -182,8 +183,9 @@ Mọi bước dùng model vẫn do Qwen2.5-VL-7B làm. Ảnh đưa verifier và 
 | `X5IC_FIX` | Đọc biểu đồ từ ảnh `convert("RGB")` (ảnh trong suốt thành nền đen), tối đa 1.536 token | Nền trắng cho ảnh bị nền đen (cùng luật `IMG_WHITE`), tối đa 3.072 token. Chỉ đọc lại ảnh nền đen và ảnh bị cắt; ảnh khác chép bảng của X5IC | Trục và chữ phải nhìn thấy mới đọc được. X5IC_FIX so X5IC gộp nền ảnh và giới hạn token |
 | `X5IC_ROUND` | Ghi chú không dặn cách dùng; phép tính in thêm tối đa hai chữ số | Như X5IC_FIX, cùng ô và cùng bảng. Thêm lời dặn ở đầu khối ghi chú; hiệu, tổng, trung bình, tỉ số in kèm khoảng do làm tròn. Ô là số nguyên hoặc không phải số thập phân thuần thì không có khoảng | Model bác claim đúng vì lệch chữ số cuối hoặc vì không thấy số trong ghi chú. Prompt SciVer giữ nguyên để so được với B0 |
 | `X5IC_FAKE` | — | Mỗi biểu đồ nhận bảng (do X5IC đọc) thuộc bài khác, cỡ gần nhất, mỗi bảng dùng một lần, seed 2026 | Đối chứng: model dùng nội dung số liệu hay chỉ phản ứng với việc có thêm chữ |
+| `X5IC_ROUND_FAKE` | — | Như X5IC_ROUND (cùng lời dặn, cùng ghi chú bảng), nhưng tráo các bảng biểu đồ X5IC_ROUND dùng, cùng luật và seed | X5IC_ROUND có thêm lời dặn mà X5IC_FAKE không có; cần đối chứng cùng lời dặn để biết lợi ích đến từ số liệu |
 | `verifier.reuse_identical` | Một điều kiện nền | Nhận danh sách nền theo thứ tự ưu tiên | Request không đổi thì chép câu trả lời, không sinh lại |
-| Báo cáo | — | Thêm dòng `/has_chart` khi lượt chạy có `X5IC_FIX`; thêm cột d′ | d′ phân biệt "nhận đúng tốt hơn" với "dễ dãi hơn" |
+| Báo cáo | — | Thêm dòng `/has_chart` khi lượt chạy có `X5IC_FIX`; thêm cột d′; thêm dòng so từng X5IC* với B0 khi mốc là IMG | d′ phân biệt "nhận đúng tốt hơn" với "dễ dãi hơn" |
 
 ## IMG_WHITE: ảnh trong suốt đặt lên nền trắng (`img_white_t0.yaml`)
 

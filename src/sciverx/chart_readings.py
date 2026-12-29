@@ -2,6 +2,7 @@
   X5IC_FIX   như X5IC, nhưng khi đọc biểu đồ thì ảnh bị nền đen được đặt lên nền trắng và giới hạn token cao hơn
   X5IC_ROUND như X5IC_FIX, cùng bảng đọc từ biểu đồ; chỉ khác lời ghi chú (sciverx.oracle_assist.ROUND_PREFIX)
   X5IC_FAKE  như X5IC, nhưng mỗi biểu đồ nhận bảng (do X5IC đọc) của biểu đồ thuộc BÀI KHÁC, cỡ gần nhất
+  X5IC_ROUND_FAKE như X5IC_ROUND (cùng lời dặn, cùng ghi chú bảng), nhưng tráo các bảng biểu đồ của X5IC_ROUND
 Module không nhận claim hay nhãn: chỉ thấy đường dẫn ảnh, mã bài và bảng.
 """
 
@@ -10,8 +11,9 @@ from __future__ import annotations
 import random
 from collections import Counter
 
-FIX, ROUND, FAKE = "X5IC_FIX", "X5IC_ROUND", "X5IC_FAKE"
-X5IC_ALL = ("X5IC", FIX, ROUND, FAKE)
+FIX, ROUND, FAKE, ROUND_FAKE = "X5IC_FIX", "X5IC_ROUND", "X5IC_FAKE", "X5IC_ROUND_FAKE"
+X5IC_ALL = ("X5IC", FIX, ROUND, FAKE, ROUND_FAKE)
+ROUND_NOTES = (ROUND, ROUND_FAKE)       # có lời dặn và khoảng làm tròn trong ghi chú
 
 
 class ReadingsError(ValueError):
@@ -24,8 +26,8 @@ def _usable(rec: dict) -> bool:
 
 def swap_tables(recs: dict[str, dict], paper_of: dict[str, str], seed: int = 2026) -> dict[str, str]:
     """image_path → image_path cho mượn bảng. Mỗi ảnh có bảng nhận bảng của ảnh thuộc bài khác, nội dung khác,
-    độ dài gần nhất có thể; mỗi bảng cho mượn đúng một lần. Ảnh không có bảng không nhận gì, nên X5IC_FAKE và
-    X5IC có ghi chú ở đúng cùng các biểu đồ."""
+    độ dài gần nhất có thể; mỗi bảng cho mượn đúng một lần. Ảnh không có bảng không nhận gì, nên bản tráo và
+    bản thật có ghi chú ở đúng cùng các biểu đồ."""
     keys = sorted(k for k, r in recs.items() if _usable(r))
     if not keys:
         return {}
@@ -57,6 +59,6 @@ def swap_tables(recs: dict[str, dict], paper_of: dict[str, str], seed: int = 202
 
 
 def fake_tables(recs: dict[str, dict], paper_of: dict[str, str], seed: int = 2026) -> dict[str, str]:
-    """image_path → bảng của biểu đồ khác; "" nếu X5IC không đọc được ảnh đó."""
+    """image_path → bảng của biểu đồ khác; "" nếu bản thật không đọc được ảnh đó."""
     lent = swap_tables(recs, paper_of, seed)
     return {k: recs[lent[k]]["table"] if k in lent else "" for k in recs}
