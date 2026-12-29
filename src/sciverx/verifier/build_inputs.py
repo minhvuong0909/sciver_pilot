@@ -21,6 +21,7 @@ from sciverx.tables.linearize import linearize_table
 from sciverx.verifier.prompts import CLAIM_TYPE_TO_ID, TEXT_TABLE_LABEL, render
 from sciverx.verifier.request_hash import make_request
 from sciverx.verifier.white_background import needs_white_background
+from sciverx.verifier.zoom import needs_zoom
 
 
 @dataclass
@@ -45,7 +46,8 @@ def _require_locator(loc) -> OracleEvidenceLocator:
 
 def build_oracle(claim: ClaimInput, loc: OracleEvidenceLocator, paper: dict, table_condition: str,
                  tables: dict[str, TableRecord], data_root: str | Path, unified: bool = False,
-                 notes: str = "", text_bold: bool = False, white_background: bool = False) -> BuiltInput:
+                 notes: str = "", text_bold: bool = False, white_background: bool = False,
+                 zoom: bool = False) -> BuiltInput:
     """S-oracle. table_condition ∈ IMG | G0 | G1 | E0 | E1. Biểu đồ luôn là ảnh.
 
     notes (X5, X5I): khối ô bảng và phép tính do M4/M5 dựng. Với bảng chữ (X5): chèn ngay sau khối
@@ -55,13 +57,14 @@ def build_oracle(claim: ClaimInput, loc: OracleEvidenceLocator, paper: dict, tab
     text_bold: bảng chữ đánh dấu ô in đậm bằng **...** (ảnh bảng cho model thấy chữ đậm; bảng chữ
     mặc định bỏ, xem tables/linearize.py).
     white_background (IMG_WHITE): ảnh bị nền đen khi chuyển RGB được đánh dấu để đặt lên nền trắng
-    (luật: white_background.needs_white_background); ảnh khác và câu chữ giữ nguyên."""
+    (luật: white_background.needs_white_background); ảnh khác và câu chữ giữ nguyên.
+    zoom (IMG_ZOOM): ảnh nhỏ được đánh dấu để phóng to (luật: zoom.needs_zoom); câu chữ giữ nguyên."""
     loc = _require_locator(loc)
     root = Path(data_root)
     items = loc.visual_items
     ctx = prepare_context(paper, loc.section_ids)
     caps = [_caption(paper, v["item_type"], v["item_id"]) for v in items]
-    images, blocks, meta, white = [], [], [], set()
+    images, blocks, meta, white, zoomed = [], [], [], set(), set()
     for k, (v, cap) in enumerate(zip(items, caps), 1):
         if v["item_type"] == "table" and table_condition != "IMG":
             rec = tables.get(v["item_id"])
@@ -81,6 +84,9 @@ def build_oracle(claim: ClaimInput, loc: OracleEvidenceLocator, paper: dict, tab
             if white_background and needs_white_background(images[-1]):
                 white.add(str(images[-1]))
                 meta[-1]["background"] = "white"
+            if zoom and needs_zoom(images[-1]):
+                zoomed.add(str(images[-1]))
+                meta[-1]["zoom"] = True
     table_block = (TEXT_TABLE_LABEL + "\n" + "\n\n".join(blocks) + "\n") if blocks else ""
     if notes:
         if unified:
@@ -101,7 +107,7 @@ def build_oracle(claim: ClaimInput, loc: OracleEvidenceLocator, paper: dict, tab
         pid = CLAIM_TYPE_TO_ID[loc.claim_type] + ("_text" if blocks else "")
         fields = ({"caption": caps[0]} if len(items) == 1 else {"caption1": caps[0], "caption2": caps[1]})
         text = table_block + render(pid, claim=claim.text, context=ctx, **fields)
-    return BuiltInput(make_request(claim.claim_id, pid, text, images, white), images, meta)
+    return BuiltInput(make_request(claim.claim_id, pid, text, images, white, zoomed), images, meta)
 
 
 def evidence_from_selection(parents: list[dict]) -> str:

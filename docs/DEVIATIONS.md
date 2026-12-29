@@ -197,3 +197,15 @@ Mọi bước dùng model vẫn do Qwen2.5-VL-7B làm. Ảnh đưa verifier và 
 | `selection.black_background_only` | — | Chỉ giữ claim có ít nhất một ảnh bị ảnh hưởng (không đọc nhãn) | Claim khác có request giống hệt IMG, chạy thêm chỉ tốn GPU |
 
 Trên 1.075 ảnh có ở máy local: 76 ảnh bị, không có ảnh bảng nào, thuộc 77/922 claim (208 claim còn thiếu ảnh ở máy này, nên số trên máy thuê có thể cao hơn). `scripts/count_transparent_images.py` dùng luật khác (diện tích trong suốt ≥ 20%, ≥ 50% tối) nên đếm ra số khác.
+
+## IMG_ZOOM: nền trắng rồi phóng to ảnh nhỏ (`img_zoom_t0.yaml`)
+
+| Điểm | Trước | Bây giờ | Vì sao |
+|---|---|---|---|
+| Điều kiện `IMG_ZOOM` | IMG đưa ảnh đúng cỡ file (chỉ phóng ảnh có cạnh < 224 px) | Ảnh bị nền đen ghép lên nền trắng (luật `IMG_WHITE`), rồi ảnh nhỏ được phóng to bằng LANCZOS. Prompt, số ảnh, thứ tự giữ nguyên | Qwen2.5-VL chia ảnh thành ô 28×28 điểm ảnh; số nhỏ trên trục chỉ chiếm chưa tới một ô. Độ đúng của MLLM phụ thuộc kích thước vật cần nhìn (Zhang et al., ICLR 2025, arXiv 2502.17422) |
+| Luật phóng | — | Hệ số = min(2, √(1.600.000 / số điểm ảnh)); chỉ phóng khi hệ số ≥ 1,25 (`verifier/zoom.py`). Chỉ nhìn kích thước ảnh, không nhìn claim hay nhãn; chốt trước khi chạy | Trần 1,6 MP (~2.040 token/ảnh) giữ prompt dài nhất dưới giới hạn; hệ số nhỏ đổi ảnh quá ít, chỉ thêm nhiễu T=0 |
+| `request_hash` | — | Ảnh phóng có hash riêng gồm luật phóng (`ZOOM_TAG`); ảnh không đổi giữ hash cũ | Để `reuse_identical` chỉ chép câu trả lời khi model thật sự nhận cùng ảnh |
+| `max_model_len` | 49.152 | 53.248 trong `img_zoom_t0.yaml` | Ảnh phóng thêm tối đa ~1.500 token/ảnh; `count-tokens` đếm theo ảnh đã phóng |
+| Báo cáo | — | Thêm dòng `IMG_ZOOM_vs_IMG_WHITE` (chỉ khác việc phóng) | Tách tác dụng phóng to khỏi tác dụng đổi nền |
+
+Lưu ý: bài ICLR 2025 thử trên model nhận ảnh độ phân giải thấp. Qwen2.5-VL đã nhận ảnh gần cỡ thật, nên phóng to chỉ là nội suy (không thêm thông tin); lợi ích với Qwen chưa có bằng chứng, đây là điều lượt chạy kiểm.

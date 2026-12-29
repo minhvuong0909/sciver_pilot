@@ -84,7 +84,7 @@ def count_inputs(inputs, count: Callable[[str], int], load_image, image_size) ->
 
 def run(cfg: dict, args, count: Callable[[str], int] | None = None, embedder=None, load_image=None) -> int:
     from sciverx.verifier.run_vllm import image_size, preprocess_image
-    from sciverx.verifier.stage import build_all_inputs
+    from sciverx.verifier.stage import build_all_inputs, image_loader
 
     vcfg = cfg["verifier"]
     if vcfg["setting"] not in ("S-oracle", "S-retr"):
@@ -105,7 +105,7 @@ def run(cfg: dict, args, count: Callable[[str], int] | None = None, embedder=Non
     out_dir = work_dir(cfg) / "token_counts"
     for cond in vcfg["table_conditions"]:
         inputs, _ = build_all_inputs(cfg, claims, cond, None, count, embedder)
-        rows = count_inputs(inputs, count, load_image, image_size)
+        rows = count_inputs(inputs, count, image_loader(cond, load_image), image_size)   # IMG_ZOOM: đếm ảnh đã phóng
         write_jsonl(out_dir / f"{exp}_{cond}.jsonl", rows)
         n_top = int(cfg.get("token_count", {}).get("top_images", 15))
         top = sorted((r for r in rows if r["visual_tokens_est"] > 0), key=lambda r: -r["visual_tokens_est"])[:n_top]

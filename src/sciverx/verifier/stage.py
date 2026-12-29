@@ -34,8 +34,10 @@ from sciverx.utils.io import read_json, read_jsonl, write_jsonl
 from sciverx.utils.manifest import build_manifest, find_or_make_run_id, open_run_dir, update_manifest
 from sciverx.utils.progress import ChunkLogger
 from sciverx.verifier.build_inputs import BuiltInput, build_oracle
-from sciverx.verifier.run_vllm import EngineFatal, preprocess_image, preprocess_image_white, run_samples
+from sciverx.verifier.run_vllm import (EngineFatal, preprocess_image, preprocess_image_white, preprocess_image_zoom,
+                                      run_samples)
 from sciverx.verifier.white_background import needs_white_background
+from sciverx.verifier.zoom import needs_zoom
 
 
 def _tables_by_paper(cfg: dict, cond: str) -> dict[str, dict[str, TableRecord]]:
@@ -190,7 +192,11 @@ def fake_chart_notes(cfg: dict, claims: list[ClaimInput], locs: dict, x5ic_dir: 
 
 
 def image_loader(cond: str, load_image: Callable) -> Callable:
-    """IMG_WHITE: ảnh bị nền đen đọc bằng preprocess_image_white; mọi ảnh và điều kiện khác giữ `load_image`."""
+    """IMG_WHITE: ảnh bị nền đen đọc bằng preprocess_image_white; IMG_ZOOM: mọi ảnh qua preprocess_image_zoom
+    (nền trắng nếu cần, rồi phóng ảnh nhỏ); mọi điều kiện khác giữ `load_image`."""
+    if cond == "IMG_ZOOM":
+        return lambda p: (preprocess_image_zoom(p) if needs_zoom(p) or needs_white_background(p)
+                          else load_image(p))
     if cond != "IMG_WHITE":
         return load_image
     return lambda p: preprocess_image_white(p) if needs_white_background(p) else load_image(p)
@@ -212,9 +218,9 @@ def build_all_inputs(cfg: dict, claims: list[ClaimInput], cond: str, llm, count:
         # X5IC_FIX, X5IC_ROUND, X5IC_FAKE, X5IC_ROUND_FAKE = X5IC, chỉ đổi nguồn khối số liệu biểu đồ
         # (sciverx.chart_readings); X5IC_ROUND và X5IC_ROUND_FAKE đổi thêm lời ghi chú
         both = cond in chart_readings.X5IC_ALL
-        table_cond = "IMG" if both else {"X5": "G1", "X5I": "IMG", "C1": "IMG", "IMG_WHITE": "IMG"}.get(cond, cond)
+        table_cond = "IMG" if both else {"X5": "G1", "X5I": "IMG", "C1": "IMG", "IMG_WHITE": "IMG", "IMG_ZOOM": "IMG"}.get(cond, cond)
         tables = (_tables_by_paper(cfg, "G1" if cond in ("X5", "X5I") or both else cond)
-                  if cond not in ("IMG", "C1", "IMG_WHITE") else {})
+                  if cond not in ("IMG", "C1", "IMG_WHITE", "IMG_ZOOM") else {})
         x5 = (cfg.get("x5") or {}) if cond in ("X5", "X5I") or both else None
         if x5 is not None and vcfg.get("unified", False):
             raise ValueError("X5/X5I giữ prompt sciver_p*: không dùng cùng verifier.unified")
@@ -264,7 +270,7 @@ def build_all_inputs(cfg: dict, claims: list[ClaimInput], cond: str, llm, count:
                 notes = ROUND_PREFIX + "\n\n" + notes
             b = build_oracle(c, locs[c.claim_id], paper, table_cond, tables.get(c.paper_id, {}), root,
                              unified=vcfg.get("unified", False), notes=notes, text_bold=text_bold,
-                             white_background=cond == "IMG_WHITE")
+                             white_background=cond in ("IMG_WHITE", "IMG_ZOOM"), zoom=cond == "IMG_ZOOM")
             if rec is not None:
                 b.meta.append({**{k: v for k, v in rec.items()
                                   if k not in ("claim_id", "condition", "notes", "notes_round", "cells", "checks")},

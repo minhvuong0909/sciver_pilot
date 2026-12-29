@@ -22,7 +22,8 @@ from sciverx.llm import LLMRequest, LLMResponse
 from sciverx.schemas import VerifierOutput
 from sciverx.verifier.build_inputs import BuiltInput
 from sciverx.verifier.scoring import pred_new, pred_old, verifier_status
-from sciverx.verifier.white_background import on_white
+from sciverx.verifier.white_background import needs_white_background, on_white
+from sciverx.verifier.zoom import zoom_image
 
 
 def preprocess_image(path: str | Path, min_size: int = 224) -> bytes:
@@ -37,6 +38,16 @@ def preprocess_image_white(path: str | Path, min_size: int = 224) -> bytes:
     img = Image.open(path)
     white = on_white(img)
     return _to_jpeg(img.convert("RGB") if white is None else white, min_size)
+
+
+def preprocess_image_zoom(path: str | Path, min_size: int = 224) -> bytes:
+    """IMG_ZOOM: như IMG_WHITE (ảnh bị nền đen đặt lên nền trắng theo cùng luật), rồi phóng ảnh nhỏ theo
+    sciverx.verifier.zoom. Ảnh đủ lớn và không bị nền đen ra đúng byte như preprocess_image."""
+    from PIL import Image
+    img = Image.open(path)
+    white = on_white(img) if needs_white_background(path) else None
+    base = img.convert("RGB") if white is None else white
+    return _to_jpeg(zoom_image(base), min_size)
 
 
 def _to_jpeg(img, min_size: int) -> bytes:

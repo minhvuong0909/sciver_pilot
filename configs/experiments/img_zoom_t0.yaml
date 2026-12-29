@@ -1,0 +1,44 @@
+# IMG_ZOOM: ảnh NỀN TRẮNG (như IMG_WHITE) rồi PHÓNG TO ảnh nhỏ trước khi đưa verifier (validation), máy GPU thuê, T=0.
+# Tiêu chí CHỐT trước mọi lượt chạy của config này (mốc chốt = thời điểm merge PR thêm file này; không sửa sau khi chạy).
+# Câu hỏi: khi chữ và số nhỏ trong biểu đồ, bảng to hơn (nhiều visual token hơn), verifier có đúng hơn không?
+# Vì sao:
+#   - Qwen2.5-VL nhận ảnh gần đúng cỡ thật; mỗi visual token = ô 28×28 điểm ảnh. 196 ảnh của 126 claim kiểm tay
+#     (29/12): trung vị 0,53 MP, 48% có cạnh ngắn < 500 px, nên số trên trục chỉ cao vài chục điểm ảnh.
+#   - Zhang et al., "MLLMs Know Where to Look", ICLR 2025 (arXiv 2502.17422): độ đúng của MLLM phụ thuộc nhân quả vào
+#     kích thước vật cần nhìn; cắt/phóng to không cần huấn luyện giúp được. Bài đó thử trên model độ phân giải thấp;
+#     với Qwen (đã nhận ảnh cỡ thật) lợi ích CHƯA được chứng minh: đây là điều lượt chạy này kiểm.
+#   - Phóng to là nội suy: không thêm thông tin, không nhìn claim, không nhìn nhãn. Prompt SciVer giữ nguyên.
+# Luật (sciverx/verifier/zoom.py, chốt trước khi chạy): hệ số = min(2, sqrt(1.600.000 / số điểm ảnh)), chỉ phóng khi
+#   hệ số ≥ 1,25 (tức ảnh ≤ ~1,02 MP); ảnh lớn hơn giữ nguyên. Ảnh bị nền đen đặt lên nền trắng theo đúng luật IMG_WHITE.
+# Điều kiện (cùng phiên máy, cùng prompt, cùng ảnh, cùng thứ tự; chỉ khác điểm ảnh):
+#   IMG       = ảnh như code gốc (mốc, chạy lại cùng phiên).
+#   IMG_WHITE = IMG, chỉ đổi nền đen → trắng (~77 claim; claim khác chép từ IMG vì request giống hệt).
+#   IMG_ZOOM  = IMG_WHITE + phóng ảnh nhỏ (gần như mọi claim chạy lại).
+# Claim: đủ 922 claim phân tích (prep data/processed_full của x1_cloud_full_t0; loại 78 claim như cũ).
+#
+# Chạy (dùng prep có sẵn trên volume, KHÔNG chạy lại prep; mỗi lúc một job GPU):
+#   CFG=configs/experiments/img_zoom_t0.yaml STEP=check  bash scripts/run_x1_cloud.sh   # đếm token: "vượt: 0" mới chạy tiếp
+#   CFG=configs/experiments/img_zoom_t0.yaml STEP=g1     bash scripts/run_x1_cloud.sh   # IMG → IMG_WHITE → IMG_ZOOM
+#   CFG=configs/experiments/img_zoom_t0.yaml STEP=report bash scripts/run_x1_cloud.sh
+#
+# TIÊU CHÍ:
+#   CHÍNH: dòng "IMG_ZOOM_vs_IMG_WHITE/pred_new", góc nhìn t0, đã loại 78 claim (chỉ khác việc phóng to).
+#     IMG_ZOOM thắng khi McNemar chính xác p < 0,05 VÀ CI 95% bootstrap theo bài (1.000 lần, seed 2026) không chứa 0.
+#     Khác đi: "chưa kết luận được" (không ghi "không khác nhau"). Nhiễu T=0 của máy làm lật ~12-16% claim giữa hai lượt
+#     giống nhau, nên mức phát hiện ước khoảng 3-4 điểm.
+#   ĐIỀU KIỆN KÈM: "IMG_ZOOM_vs_IMG_WHITE/pred_new/label=Entailed" và ".../label=Refuted": CI 95% không nằm hẳn dưới 0
+#     (không được đổi claim đúng lấy claim sai như các lượt ghi chú trước).
+#   PHỤ (chỉ báo, không dùng kết luận): IMG_ZOOM_vs_IMG (nền trắng + phóng gộp lại); IMG_WHITE_vs_IMG (chỉ ~77 claim
+#     khác, cỡ mẫu nhỏ); từng nhóm bằng chứng ".../table_only", ".../chart_only", ".../table+chart"; pred_old.
+#   Không đổi hệ số, ngưỡng hay luật chọn ảnh theo kết quả lượt này; muốn thử luật khác thì config mới, tiêu chí mới.
+base: x1_cloud_full_t0.yaml
+experiment: img_zoom_t0
+verifier:
+  table_conditions: [IMG, IMG_WHITE, IMG_ZOOM]   # giữ thứ tự: điều kiện sau chép kết quả của điều kiện trước
+  reuse_identical:                               # request giống hệt → chép, không sinh lại
+    IMG_WHITE: IMG
+    IMG_ZOOM: [IMG_WHITE, IMG]
+  max_model_len: 53248      # ảnh phóng thêm tối đa ~1.500 token/ảnh × 2 ảnh; STEP=check phải báo "vượt: 0"
+  log_claims: all
+eval:
+  reference: IMG

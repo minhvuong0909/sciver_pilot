@@ -14,6 +14,7 @@
 #   C1: CFG=configs/experiments/c1_cloud_t0.yaml rồi STEP=g1 (IMG, đọc biểu đồ, C1; 515 claim chỉ biểu đồ)
 #   X5IC_FIX, X5IC_ROUND, X5IC_FAKE, X5IC_ROUND_FAKE: CFG=configs/experiments/x5ic_7b_t0.yaml rồi STEP=g1 (7B làm mọi bước)
 #   IMG_WHITE: CFG=configs/experiments/img_white_t0.yaml rồi STEP=g1 (IMG, IMG_WHITE; chỉ claim có ảnh bị nền đen)
+#   IMG_ZOOM: CFG=configs/experiments/img_zoom_t0.yaml rồi STEP=check, STEP=g1 (IMG, IMG_WHITE, IMG_ZOOM; 922 claim)
 #   STEP=report bash scripts/run_x1_cloud.sh   nhập B0, so G1 với B0
 # Biến tùy chọn: CFG, PARITY_CFG, PARITY_IDS, SCIVER_DIR.
 # Chạy lại đúng lệnh sau khi bị ngắt: verify chạy tiếp từ chỗ dừng; B0 bỏ qua nếu đã có kết quả.

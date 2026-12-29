@@ -26,7 +26,7 @@ from sciverx.utils.claim_list import load_claim_list  # noqa: F401  (giữ tên 
 from sciverx.utils.io import read_jsonl
 
 SEEDS = ("t1_s1", "t1_s2", "t1_s3")
-ORDER = ("B0", "IMG", "IMG_WHITE", "G0", "G1", "X5", "X5I", "C1", "X5IC", "X5IC_FIX", "X5IC_ROUND",
+ORDER = ("B0", "IMG", "IMG_WHITE", "IMG_ZOOM", "G0", "G1", "X5", "X5I", "C1", "X5IC", "X5IC_FIX", "X5IC_ROUND",
          "X5IC_FAKE", "X5IC_ROUND_FAKE", "E0", "E1", "POT", "POT_NOEXEC")
 
 
@@ -175,7 +175,7 @@ def build_report(run_dir: Path, golds: dict[str, GoldInfo], paper_of: dict[str, 
         pairs.append(("X5I", "X5"))                  # cùng ghi chú, chỉ khác bảng ảnh hay chữ
     # bảng đúng hay của biểu đồ khác; sửa ảnh và token khi đọc biểu đồ; sửa lời ghi chú
     for name, ref in (("X5IC", "X5IC_FAKE"), ("X5IC_FIX", "X5IC"), ("X5IC_ROUND", "X5IC_FIX"),
-                      ("X5IC_ROUND", "X5IC_ROUND_FAKE")):
+                      ("X5IC_ROUND", "X5IC_ROUND_FAKE"), ("IMG_ZOOM", "IMG_WHITE")):
         if reference != ref and {name, ref} <= set(conds):
             pairs.append((name, ref))
     if reference != "B0" and "B0" in conds:          # code gốc, khi mốc là IMG (góc nhìn "b0~t0")
