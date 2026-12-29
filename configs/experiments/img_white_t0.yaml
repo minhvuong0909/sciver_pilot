@@ -1,0 +1,36 @@
+# IMG_WHITE: ảnh trong suốt đặt lên NỀN TRẮNG thay vì nền đen (validation), máy GPU thuê, TEMPERATURE 0.
+# Tiêu chí CHỐT trước mọi lượt chạy của config này (mốc chốt = thời điểm merge PR thêm file này; không sửa sau khi chạy).
+# Câu hỏi: khi chữ, trục và chú giải của biểu đồ hiện lại, verifier có đúng hơn không?
+# Vì sao:
+#   - Code SciVer gốc và IMG gọi convert("RGB"): phần trong suốt thành đen, chữ đen trên đó biến mất (docs/DEVIATIONS.md).
+#   - Trên 1.075 ảnh có ở máy local (thiếu ảnh của 208 claim): 76 ảnh bị, đều là biểu đồ, thuộc 77 trong 922 claim phân tích.
+#   - Biết trước khi chạy: code gốc T=0 (máy Khoa, claim có đủ ảnh ở máy local) đúng 54,5% trên 66 claim bị nền đen và
+#     55,4% trên 466 claim có biểu đồ khác. Chênh rất nhỏ, nên mức tăng có thể nhỏ.
+# Luật chọn ảnh (sciverx/verifier/white_background.py), chỉ nhìn điểm ảnh, không nhìn nhãn hay kết quả:
+#   dùng nền trắng khi ít nhất 2% điểm ảnh đổi độ sáng hơn 64/255. Ngưỡng 2% chọn bằng mắt trên ảnh, trước khi chạy.
+# IMG       = pipeline, S-oracle, ảnh như code gốc (mốc; chạy lại cùng phiên máy).
+# IMG_WHITE = đúng request IMG (cùng prompt, cùng ảnh, cùng thứ tự), chỉ khác nền của các ảnh trên.
+# Claim: prep data/processed_full (x1_cloud_full_t0), selection.black_background_only: chỉ claim có ảnh bị ảnh hưởng.
+#   Claim khác có request giống hệt IMG nên không chạy: hiệu của chúng bằng 0 theo thiết kế.
+#
+# Chạy (dùng prep có sẵn trên volume, KHÔNG chạy lại prep):
+#   CFG=configs/experiments/img_white_t0.yaml STEP=check  bash scripts/run_x1_cloud.sh
+#   CFG=configs/experiments/img_white_t0.yaml STEP=g1     bash scripts/run_x1_cloud.sh   # IMG rồi IMG_WHITE
+#   CFG=configs/experiments/img_white_t0.yaml STEP=report bash scripts/run_x1_cloud.sh
+#
+# TIÊU CHÍ:
+#   CHÍNH: dòng "IMG_WHITE_vs_IMG/pred_new", góc nhìn t0, đã loại danh sách kế thừa. IMG_WHITE thắng khi McNemar chính
+#     xác p < 0,05 VÀ CI 95% bootstrap theo bài (1.000 lần, seed 2026) không chứa 0. Khác đi: "chưa kết luận được".
+#     Cỡ mẫu nhỏ: với 77-90 claim, tăng 15 điểm chỉ có khoảng 50-70% khả năng đạt p < 0,05; tăng 20 điểm khoảng 75-95%.
+#   ĐIỀU KIỆN KÈM: ".../label=Entailed" và ".../label=Refuted": CI 95% của hiệu không nằm hẳn dưới 0.
+#   PHỤ (chỉ báo): "B0_vs_IMG"; mức tăng quy ra toàn tập = hiệu × (số claim ở dòng chính / 922).
+#   Không đổi ngưỡng chọn ảnh theo kết quả của lượt này.
+base: x1_cloud_full_t0.yaml
+experiment: img_white_t0
+selection: {allow_mixed: true, include_no_table: true, black_background_only: true}
+verifier:
+  table_conditions: [IMG, IMG_WHITE]
+  reuse_identical: {IMG_WHITE: IMG}   # chỉ có tác dụng nếu bỏ black_background_only
+  log_claims: all
+eval:
+  reference: IMG

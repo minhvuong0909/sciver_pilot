@@ -55,6 +55,9 @@ Kiểm sau từng bước:
   khoảng 5 điểm thì dừng lại xem cài đặt.
 - `parity`: dòng cuối `PASS`. `FAIL` thì dừng, không chạy G1.
 - `report`: `outputs/runs/<run_id>/eval/verdict_report.md`, dòng `G1_vs_B0/pred_new`.
+  Config có `X5IC_FIX` thì bước này chạy thêm `compare-log` (CPU): mở `eval/compare/index.html` để xem từng claim và từng
+  biểu đồ, `summary.md` để xem số claim đổi kết luận và phần log bị thiếu. Chạy riêng trên một lượt bất kỳ:
+  `python -m sciverx compare-log --config <cfg> [--run-dir <thư mục lượt chạy>] [--white-run <lượt img_white_t0>]`.
 
 ## Gửi lại
 

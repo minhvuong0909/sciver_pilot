@@ -24,6 +24,8 @@ from dataclasses import dataclass, field
 from typing import Callable, Sequence
 
 from sciverx.llm import LLMClient, LLMRequest
+from sciverx.utils.hashing import sha256_bytes
+from sciverx.verifier.run_vllm import image_size
 
 CHART_PROMPT_VERSION = 1
 NOTES_LABEL = "Data read from the chart image(s) (approximate values, extracted automatically):"
@@ -48,11 +50,23 @@ class ChartTable:
     n_rows: int = 0
     raw_tail: str = ""
     errors: list[str] = field(default_factory=list)
+    # Nhật ký đối chiếu (sciverx.evaluation.compare_log); không dùng để dựng prompt. Bản ghi cũ không có các trường này.
+    raw_text: str = ""                   # toàn bộ chữ model trả về
+    finish_reason: str | None = None
+    prompt_tokens: int | None = None
+    output_tokens: int | None = None
+    max_chart_tokens: int | None = None
+    image_sent_sha256: str | None = None  # của đúng bytes JPEG đã gửi model
+    image_sent_size: list[int] | None = None
+    background: str = "original"         # white: ảnh được đặt lên nền trắng trước khi gửi
 
     def record(self) -> dict:
         return {"image_path": self.image_path, "status": self.status, "table": self.table,
                 "n_rows": self.n_rows, "raw_tail": self.raw_tail[-300:], "errors": self.errors[:3],
-                "chart_prompt": CHART_PROMPT_VERSION}
+                "chart_prompt": CHART_PROMPT_VERSION, "raw_text": self.raw_text, "finish_reason": self.finish_reason,
+                "prompt_tokens": self.prompt_tokens, "output_tokens": self.output_tokens,
+                "max_chart_tokens": self.max_chart_tokens, "image_sent_sha256": self.image_sent_sha256,
+                "image_sent_size": self.image_sent_size, "background": self.background}
 
 
 def chart_prompt(caption: str) -> str:
@@ -104,18 +118,23 @@ def parse_markdown_table(text: str, max_rows: int = 40) -> tuple[str, int, str]:
 
 
 def extract_charts(items: Sequence[tuple[str, str]], llm: LLMClient, cfg: dict | None,
-                   load_image: Callable[[str], bytes]) -> list[ChartTable]:
+                   load_image: Callable[[str], bytes],
+                   is_white: Callable[[str], bool] = lambda path: False) -> list[ChartTable]:
     """items = [(khóa ảnh, đường dẫn ảnh thật, chú thích)] → một ChartTable cho mỗi ảnh.
-    Một lần llm.generate cho cả lô (engine gom lô)."""
+    Một lần llm.generate cho cả lô (engine gom lô).
+    is_white(đường dẫn): `load_image` có đặt ảnh đó lên nền trắng không (chỉ để ghi log)."""
     cfg = cfg or {}
     max_tokens = int(cfg.get("max_chart_tokens", 1536))
     reqs, out = [], []
     for key, path, caption in items:
-        out.append(ChartTable(key))
-        reqs.append(LLMRequest(prompt=chart_prompt(caption), images=[load_image(path)], temperature=0.0,
+        data = load_image(path)
+        out.append(ChartTable(key, max_chart_tokens=max_tokens, image_sent_sha256=sha256_bytes(data),
+                              image_sent_size=image_size(data), background="white" if is_white(path) else "original"))
+        reqs.append(LLMRequest(prompt=chart_prompt(caption), images=[data], temperature=0.0,
                                seed=0, max_tokens=max_tokens))
     for ct, resp in zip(out, llm.generate(reqs)):
-        ct.raw_tail = resp.text or ""
+        ct.raw_text = ct.raw_tail = resp.text or ""
+        ct.finish_reason, ct.prompt_tokens, ct.output_tokens = resp.finish_reason, resp.prompt_tokens, resp.output_tokens
         if resp.finish_reason == "length":
             ct.status, ct.errors = "truncated", ["hết max_chart_tokens"]
             continue
@@ -127,9 +146,34 @@ def extract_charts(items: Sequence[tuple[str, str]], llm: LLMClient, cfg: dict |
     return out
 
 
-def render_chart_notes(tables: Sequence[tuple[int, str]]) -> str:
-    """tables = [(thứ tự item trong claim, bảng)] của các biểu đồ đọc được. "" nếu không có bảng nào."""
+def _num(text: str) -> float | None:
+    """Số ở ĐẦU ô ("75", "75%", "0.9 s"); None nếu ô không bắt đầu bằng số."""
+    m = _NUM.match(text.strip().lstrip("~≈").replace(",", "")) if text else None
+    return float(m.group()) if m else None
+
+
+def mark_approx(table: str) -> str:
+    """Thêm "~" trước mỗi giá trị số trong phần dữ liệu (không đụng tiêu đề và cột đầu), để mỗi con số tự mang dấu
+    "xấp xỉ": ở nửa chẩn đoán, model coi 75 (đọc từ biểu đồ) và 76 (claim) là mâu thuẫn dù nhãn khối đã ghi "approximate"."""
+    lines = table.splitlines()
+    out = lines[:2]
+    for ln in lines[2:]:
+        if not ln.startswith("|"):
+            out.append(ln)
+            continue
+        cells = _cells(ln)
+        cells = cells[:1] + [("~" + c if _num(c) is not None and not c.startswith(("~", "≈")) else c)
+                             for c in cells[1:]]
+        out.append("| " + " | ".join(cells) + " |")
+    return "\n".join(out)
+
+
+def render_chart_notes(tables: Sequence[tuple[int, str]], version: int = 1) -> str:
+    """tables = [(thứ tự item trong claim, bảng)] của các biểu đồ đọc được. "" nếu không có bảng nào.
+    version 2 (c1.notes_version): đánh "~" trước mỗi giá trị số."""
     tables = [(k, t) for k, t in tables if t]
+    if version >= 2:
+        tables = [(k, mark_approx(t)) for k, t in tables]
     if not tables:
         return ""
     parts = [NOTES_LABEL]

@@ -159,3 +159,41 @@ Kế hoạch ban đầu: IMG của pipeline ở T=0 phải trùng kết luận v
 | `selection.evidence_kinds` | Chọn claim theo `allow_mixed` / `include_no_table` lúc prep | Lọc thêm lúc verify / b0-import / count-tokens theo nhóm bằng chứng (`table_only`, `table+chart`, `chart_only`), đọc vị trí bằng chứng không label | Chạy C1 riêng trên 515 claim chỉ biểu đồ, dùng lại prep 1.000 claim có sẵn, không chạy lại prep |
 | Ghi chú X5 bản 2 (`NOTES_VERSION = 2`) | In mọi ô M4 chọn, kể cả ô rỗng (`… = `) và ô không tiêu đề (`C /  = 2.03`); in `mean/sum of 1 values` | Bỏ ô rỗng và ô không có cả tiêu đề dòng lẫn cột; tiêu đề rỗng một phía thì chỉ in phía còn lại; phép trung bình/tổng cần ≥ 2 ô | Lượt `x5i_cloud_t0` chạy lại 19/12: 70/413 claim có ghi chú chứa dòng rỗng hoặc thiếu tiêu đề, 25 claim có phép tính trên 1 ô. Chỉ ảnh hưởng lượt chạy MỚI (cache `x5_assist.jsonl` cũ giữ ghi chú cũ); không dùng để chấm lại lượt 19/12 |
 | Bỏ phiếu VOTE3 (`scripts/vote_check.py`) | — | Chỉ là phân tích trên kết quả có sẵn (không đổi pipeline): Yes khi ≥ 2/3 của IMG, X5, X5I nói Yes. Luật chốt 19/12/2026 11:20 UTC sau khi xem 291 claim chỉ bảng (khám phá: 76,3 vs B0 73,9, p 0,42); kiểm xác nhận trên 194 claim bảng + biểu đồ chưa xem | Lỗi của IMG và X5 khác nhau (bất đồng 91/291 claim); ghi rõ là ý tưởng sau khi xem dữ liệu |
+
+## X5IC: pipeline cuối cho bước 5 (`final_cloud_t0.yaml`)
+
+- `X5IC` = request IMG + ghi chú bảng của X5I (claim có bảng, M4 "matched") + số liệu biểu đồ của C1 (claim có biểu đồ), ghi chú bảng đứng trước. M4 ghi ở `<run>/X5IC/x5_assist.jsonl`, biểu đồ ở `<run>/X5IC/chart_assist.jsonl`. Claim không có khối nào chép câu trả lời IMG.
+- Báo cáo thêm cặp `X5IC_vs_IMG` khi mốc (`eval.reference`) không phải IMG. Bước 5 lấy mốc là B0 (code gốc), vì câu hỏi là pipeline có hơn SciVer gốc trên đủ val không.
+- Ghép sau khi đã thấy kết quả C1 và X5I trên val; không chỉnh tham số nào của hai khối theo kết quả đó. Lượt bước 5 vẫn là val (đã xem), nên số cho paper lấy từ test, chạy một lần.
+
+## C1 bản 2 (`c1v2_cloud_t0.yaml`), sửa sau lượt `c1_cloud_t0` 19/12/2026
+
+- Lượt `20261219_c1_cloud_t0_validation_458aeca8`: tiêu chí chính đạt (+5,6, p 0,024) nhưng điều kiện kèm trượt (Entailed −8,3, CI dưới 0).
+- Chia 515 claim theo bài thành hai nửa, chốt TRƯỚC khi xem nhãn từng claim (`scripts/half_check.py`, 13:20 UTC). Chẩn đoán chỉ trên nửa A (250 claim): Entailed nửa A không tụt (67,7 → 70,7); trong 17 claim đúng bị bác có các trường hợp model coi giá trị đọc xấp xỉ là mâu thuẫn với số của claim. Bảng trông bịa không phải nguyên nhân (bỏ chúng chỉ làm mất claim sai được bắt), nên không lọc bảng.
+- Bản 2: `c1.notes_version: 2` thêm "~" trước mỗi giá trị số; `c1.max_chart_tokens: 3072` đọc lại 70 ảnh bị cắt; `c1.reuse_cache` dùng lại bảng của lượt trước cho ảnh khác (cùng prompt đọc biểu đồ, T=0, không thấy claim). Prompt SciVer và prompt đọc biểu đồ không đổi.
+- Kiểm trên nửa B (265 claim) theo tiêu chí trong config. Nửa A đã bị xem nên số trên nửa A và cả 515 claim chỉ là tham khảo.
+- `half_check.py` tính câu không đọc được đáp án là SAI, như `verdict_report` (trước đây bỏ claim đó khỏi cả hai bên); chỉ bỏ claim lỗi chạy.
+
+## X5IC_FIX, X5IC_ROUND, X5IC_FAKE, X5IC_ROUND_FAKE (`x5ic_7b_t0.yaml`)
+
+Mọi bước dùng model vẫn do Qwen2.5-VL-7B làm. Ảnh đưa verifier và prompt SciVer không đổi.
+
+| Điểm | X5IC | Bây giờ | Vì sao |
+|---|---|---|---|
+| `X5IC_FIX` | Đọc biểu đồ từ ảnh `convert("RGB")` (ảnh trong suốt thành nền đen), tối đa 1.536 token | Nền trắng cho ảnh bị nền đen (cùng luật `IMG_WHITE`), tối đa 3.072 token. Chỉ đọc lại ảnh nền đen và ảnh bị cắt; ảnh khác chép bảng của X5IC | Trục và chữ phải nhìn thấy mới đọc được. X5IC_FIX so X5IC gộp nền ảnh và giới hạn token |
+| `X5IC_ROUND` | Ghi chú không dặn cách dùng; phép tính in thêm tối đa hai chữ số | Như X5IC_FIX, cùng ô và cùng bảng. Thêm lời dặn ở đầu khối ghi chú; hiệu, tổng, trung bình, tỉ số in kèm khoảng do làm tròn. Ô là số nguyên hoặc không phải số thập phân thuần thì không có khoảng | Model bác claim đúng vì lệch chữ số cuối hoặc vì không thấy số trong ghi chú. Prompt SciVer giữ nguyên để so được với B0 |
+| `X5IC_FAKE` | — | Mỗi biểu đồ nhận bảng (do X5IC đọc) thuộc bài khác, cỡ gần nhất, mỗi bảng dùng một lần, seed 2026 | Đối chứng: model dùng nội dung số liệu hay chỉ phản ứng với việc có thêm chữ |
+| `X5IC_ROUND_FAKE` | — | Như X5IC_ROUND (cùng lời dặn, cùng ghi chú bảng), nhưng tráo các bảng biểu đồ X5IC_ROUND dùng, cùng luật và seed | X5IC_ROUND có thêm lời dặn mà X5IC_FAKE không có; cần đối chứng cùng lời dặn để biết lợi ích đến từ số liệu |
+| `verifier.reuse_identical` | Một điều kiện nền | Nhận danh sách nền theo thứ tự ưu tiên | Request không đổi thì chép câu trả lời, không sinh lại |
+| Báo cáo | — | Thêm dòng `/has_chart` khi lượt chạy có `X5IC_FIX`; thêm cột d′; thêm dòng so từng X5IC* với B0 khi mốc là IMG | d′ phân biệt "nhận đúng tốt hơn" với "dễ dãi hơn" |
+
+## IMG_WHITE: ảnh trong suốt đặt lên nền trắng (`img_white_t0.yaml`)
+
+| Điểm | Trước | Bây giờ | Vì sao |
+|---|---|---|---|
+| Điều kiện `IMG_WHITE` | IMG và code SciVer gốc gọi `convert("RGB")`: phần trong suốt lấy màu bên dưới, thường là đen | `IMG_WHITE` = request IMG, nhưng ảnh bị ảnh hưởng được ghép lên nền trắng. IMG không đổi, vẫn khớp code gốc | Trục, số và chú giải màu đen biến mất trên nền đen; model và bước đọc biểu đồ không thể đọc được |
+| Luật chọn ảnh | — | Ít nhất 2% điểm ảnh đổi độ sáng hơn 64/255 giữa hai cách (`verifier/white_background.py`). Chỉ nhìn điểm ảnh; ngưỡng chốt trước khi chạy bằng cách xem ảnh: các ảnh dưới 2% đã xem vẫn đọc được bình thường, chỉ khác viền chữ | Ảnh gần như không đổi thì giữ nguyên byte để không thêm nhiễu T=0 |
+| `request_hash` | sha256 của file ảnh gốc | Ảnh nền trắng có hash riêng; ảnh khác giữ hash cũ | File gốc không đổi nên nếu không tách, `reuse_identical` sẽ chép nhầm câu trả lời của IMG |
+| `selection.black_background_only` | — | Chỉ giữ claim có ít nhất một ảnh bị ảnh hưởng (không đọc nhãn) | Claim khác có request giống hệt IMG, chạy thêm chỉ tốn GPU |
+
+Trên 1.075 ảnh có ở máy local: 76 ảnh bị, không có ảnh bảng nào, thuộc 77/922 claim (208 claim còn thiếu ảnh ở máy này, nên số trên máy thuê có thể cao hơn). `scripts/count_transparent_images.py` dùng luật khác (diện tích trong suốt ≥ 20%, ≥ 50% tối) nên đếm ra số khác.

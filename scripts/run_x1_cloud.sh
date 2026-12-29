@@ -12,6 +12,8 @@
 #   X5: CFG=configs/experiments/x5_cloud_t0.yaml rồi STEP=g1 (IMG, G1, X5 cùng lượt; M4 chạy trước X5)
 #   X5I: CFG=configs/experiments/x5i_cloud_t0.yaml rồi STEP=g1 (IMG, G1, X5, X5I; ảnh bảng + ghi chú)
 #   C1: CFG=configs/experiments/c1_cloud_t0.yaml rồi STEP=g1 (IMG, đọc biểu đồ, C1; 515 claim chỉ biểu đồ)
+#   X5IC_FIX, X5IC_ROUND, X5IC_FAKE, X5IC_ROUND_FAKE: CFG=configs/experiments/x5ic_7b_t0.yaml rồi STEP=g1 (7B làm mọi bước)
+#   IMG_WHITE: CFG=configs/experiments/img_white_t0.yaml rồi STEP=g1 (IMG, IMG_WHITE; chỉ claim có ảnh bị nền đen)
 #   STEP=report bash scripts/run_x1_cloud.sh   nhập B0, so G1 với B0
 # Biến tùy chọn: CFG, PARITY_CFG, PARITY_IDS, SCIVER_DIR.
 # Chạy lại đúng lệnh sau khi bị ngắt: verify chạy tiếp từ chỗ dừng; B0 bỏ qua nếu đã có kết quả.
@@ -129,6 +131,11 @@ case "$STEP" in
     python -m sciverx b0-import --config "$CFG" || exit 1
     python -m sciverx report --config "$CFG" || exit 1
     echo "Kết quả: $(run_dir "$CFG")/eval/verdict_report.md, mục 3 (G1_vs_B0, G1_vs_IMG)"
+    if python -c "import sys; from sciverx.config import load_config; sys.exit('X5IC_FIX' not in load_config(sys.argv[1])['verifier']['table_conditions'])" "$CFG"; then
+      step "Bộ so sánh từng claim và từng biểu đồ (CPU)"
+      python -m sciverx compare-log --config "$CFG" \
+        || echo "CẢNH BÁO: compare-log lỗi; báo cáo ở trên vẫn dùng được. Chạy lại riêng: python -m sciverx compare-log --config $CFG"
+    fi
     ;;
   *) echo "STEP không hợp lệ: $STEP"; exit 2 ;;
 esac

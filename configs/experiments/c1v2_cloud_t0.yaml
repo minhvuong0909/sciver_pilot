@@ -1,0 +1,29 @@
+# C1 bản 2 trên 515 claim CHỈ CÓ BIỂU ĐỒ, máy GPU thuê, TEMPERATURE 0. Tiêu chí CHỐT trước mọi lượt chạy của config này.
+# Vì sao: c1_cloud_t0 (19/12): C1 60,2 vs IMG 54,6 (+5,6, p 0,024) nhưng Entailed −8,3 (CI dưới 0). Chia 515 claim theo bài
+#   thành hai nửa, chốt 19/12 13:20 UTC (scripts/half_check.py). Chỉ xem nhãn nửa A (nửa 0) để chẩn đoán:
+#   - Ở nửa A, Entailed KHÔNG tụt (67,7 → 70,7); 17 claim đúng bị bác, 21 được cứu. Trong 17 claim bị bác, vài claim do model
+#     coi số đọc xấp xỉ là mâu thuẫn (vd 75 so với 76, 65 so với 63) dù khối đã ghi "approximate".
+#   - Bảng trông bịa (dòng hằng, toàn 0, chép số thứ tự) KHÔNG phải nguyên nhân: bỏ chúng thì nửa A mất 7 claim sai được bắt,
+#     không cứu claim đúng nào (thực tế 6 bị bác / 6 được cứu). Nên KHÔNG lọc bảng.
+#   - 70/655 ảnh bị cắt vì hết 1.536 token.
+# Bản 2 (chỉ hai thay đổi, không đổi prompt SciVer, không đổi prompt đọc biểu đồ):
+#   - c1.notes_version 2: mỗi giá trị số trong bảng đọc ra có dấu "~" (xấp xỉ).
+#   - c1.max_chart_tokens 3.072: đọc lại 70 ảnh bị cắt; ảnh khác dùng lại bảng của c1_cloud_t0 (c1.reuse_cache, cùng prompt,
+#     T=0, không thấy claim).
+# Chạy:
+#   CFG=configs/experiments/c1v2_cloud_t0.yaml STEP=check  bash scripts/run_x1_cloud.sh
+#   CFG=configs/experiments/c1v2_cloud_t0.yaml STEP=g1     bash scripts/run_x1_cloud.sh   # IMG chạy lại, rồi C1 bản 2
+#   CFG=configs/experiments/c1v2_cloud_t0.yaml STEP=report bash scripts/run_x1_cloud.sh
+#   python scripts/half_check.py --run-dir <run> --work data/processed_full/validation --a C1 --b IMG --half 1
+#
+# TIÊU CHÍ (trên NỬA B = nửa 1, dòng half_check.py; số trên cả 515 và nửa A chỉ tham khảo):
+#   ĐẠT khi cả hai: (1) tổng: C1 không thua IMG có ý nghĩa (CI 95% không nằm hẳn dưới 0);
+#   (2) Entailed: CI 95% của (C1 − IMG) không nằm hẳn dưới 0. Báo kèm Refuted và p McNemar.
+#   ĐẠT → dùng bản 2 cho bước 5 (final_cloud_t0). KHÔNG ĐẠT → bước 5 vẫn chạy với bản 2 hay bản 1 do nhóm quyết, ghi rõ.
+#   Không chỉnh tiếp C1 theo kết quả nửa B.
+base: c1_cloud_t0.yaml
+experiment: c1v2_cloud_t0
+c1:
+  notes_version: 2
+  max_chart_tokens: 3072
+  reuse_cache: outputs/runs/20261219_c1_cloud_t0_validation_458aeca8/C1/chart_assist.jsonl
