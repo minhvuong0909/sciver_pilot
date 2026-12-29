@@ -27,6 +27,7 @@ class LLMResponse:
     finish_reason: str = "stop"
     prompt_tokens: int | None = None
     output_tokens: int | None = None
+    answer_logprobs: dict | None = None     # chỉ VllmClient khi xin logprobs
 
 
 class LLMClient(Protocol):

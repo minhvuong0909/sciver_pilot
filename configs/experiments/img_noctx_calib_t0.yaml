@@ -1,0 +1,44 @@
+# IMG_NOCTX (bỏ văn bản bài báo) + hiệu chỉnh lệch "yes" không dùng nhãn (validation), máy GPU thuê, TEMPERATURE 0.
+# Tiêu chí CHỐT trước mọi lượt chạy của config này (mốc chốt = thời điểm push commit chứa file này; không sửa sau khi chạy).
+# Vì sao (chọn 30/12/2026 sau lượt img_zoom_t0; Nhân chọn "bỏ văn bản + hiệu chỉnh"):
+#   - Hướng 1 của thầy (23/12): bớt từng thành phần đầu vào. SciClaimEval (arXiv 2602.07621): model thường làm tốt hơn
+#     khi KHÔNG kèm ngữ cảnh bài báo (o4-mini test F1 80,3 không ngữ cảnh so với 76,5 kèm cả bài).
+#   - Lệch yes: lượt img_zoom_t0, IMG trả lời Yes 613/1000, Refuted chỉ đúng ~48%. MuSciClaims (arXiv 2506.04585):
+#     VLM nghiêng về "supported". Batch calibration (Zhou et al., ICLR 2024, arXiv 2309.17249) bỏ độ lệch này mà
+#     không cần nhãn (sciverx/verifier/calibration.py).
+#   - Caption KHÔNG bỏ: cả 4 prompt SciVer yêu cầu model dựa vào "the image and the caption"; bỏ caption làm prompt
+#     nói tới thứ không có.
+# Điều kiện (cùng phiên máy; khung prompt SciVer giữ nguyên ở mọi điều kiện):
+#   IMG       = như code gốc (mốc, chạy lại cùng phiên).
+#   IMG_NOCTX = IMG nhưng ô "Context:" để trống. Claim, caption, ảnh, thứ tự ảnh giữ nguyên.
+#   IMG_CAL, IMG_NOCTX_CAL = điều kiện ảo trong báo cáo: CÙNG câu trả lời, chỉ đổi cách đọc kết luận:
+#     s = log p(yes) − log p(no) ở token kết luận cuối; trừ trung bình s theo prompt_id trên chính lô claim (không
+#     nhìn nhãn); yes khi còn > 0. Claim không có điểm giữ kết luận cũ.
+#   Mọi điều kiện xin top-20 logprobs (verifier.answer_logprobs) để IMG và IMG_NOCTX được sinh cùng cách.
+# Claim: đủ 922 claim phân tích (prep data/processed_full; loại 78 claim như các lượt trước).
+#
+# Chạy (dùng prep có sẵn trên volume, KHÔNG chạy lại prep; mỗi lúc một job GPU):
+#   CFG=configs/experiments/img_noctx_calib_t0.yaml STEP=check  bash scripts/run_x1_cloud.sh
+#   CFG=configs/experiments/img_noctx_calib_t0.yaml STEP=g1     bash scripts/run_x1_cloud.sh   # IMG rồi IMG_NOCTX
+#   CFG=configs/experiments/img_noctx_calib_t0.yaml STEP=report bash scripts/run_x1_cloud.sh
+#
+# TIÊU CHÍ (hai giả thuyết riêng, mỗi cái p < 0,05; ghi rõ là hai phép kiểm khi báo cáo):
+#   CHÍNH A (bỏ văn bản): "IMG_NOCTX_vs_IMG/pred_new", góc nhìn t0, đã loại 78 claim. Thắng khi McNemar chính xác
+#     p < 0,05 VÀ CI 95% bootstrap theo bài (1.000 lần, seed 2026) không chứa 0.
+#     Điều kiện kèm: ".../label=Entailed" và ".../label=Refuted": CI 95% không nằm hẳn dưới 0.
+#   CHÍNH B (hiệu chỉnh): "IMG_CAL_vs_IMG/pred_new", cùng luật thắng. Không đặt điều kiện kèm theo nhãn: mục đích
+#     của hiệu chỉnh chính là chuyển bớt yes thành no, nên Entailed giảm là dự kiến; tổng phải tăng có ý nghĩa thì
+#     phần Refuted tăng mới lớn hơn phần Entailed giảm. Báo đủ hai dòng label=.
+#   PHỤ (chỉ báo): IMG_NOCTX_CAL_vs_IMG, IMG_NOCTX_CAL_vs_IMG_NOCTX; từng nhóm table_only / chart_only / table+chart;
+#     số claim có điểm, số lật yes→no / no→yes; pred_old.
+#   Không đổi luật hiệu chỉnh (nhóm theo prompt_id, ngưỡng 0, top-20) theo kết quả lượt này.
+base: x1_cloud_full_t0.yaml
+experiment: img_noctx_calib_t0
+verifier:
+  table_conditions: [IMG, IMG_NOCTX]
+  reuse_identical: {IMG_NOCTX: IMG}    # claim vốn không có ngữ cảnh: request giống hệt → chép
+  answer_logprobs: 20
+  log_claims: all
+eval:
+  reference: IMG
+  calibrate: [IMG, IMG_NOCTX]

@@ -218,9 +218,9 @@ def build_all_inputs(cfg: dict, claims: list[ClaimInput], cond: str, llm, count:
         # X5IC_FIX, X5IC_ROUND, X5IC_FAKE, X5IC_ROUND_FAKE = X5IC, chỉ đổi nguồn khối số liệu biểu đồ
         # (sciverx.chart_readings); X5IC_ROUND và X5IC_ROUND_FAKE đổi thêm lời ghi chú
         both = cond in chart_readings.X5IC_ALL
-        table_cond = "IMG" if both else {"X5": "G1", "X5I": "IMG", "C1": "IMG", "IMG_WHITE": "IMG", "IMG_ZOOM": "IMG"}.get(cond, cond)
+        table_cond = "IMG" if both else {"X5": "G1", "X5I": "IMG", "C1": "IMG", "IMG_WHITE": "IMG", "IMG_ZOOM": "IMG", "IMG_NOCTX": "IMG"}.get(cond, cond)
         tables = (_tables_by_paper(cfg, "G1" if cond in ("X5", "X5I") or both else cond)
-                  if cond not in ("IMG", "C1", "IMG_WHITE", "IMG_ZOOM") else {})
+                  if cond not in ("IMG", "C1", "IMG_WHITE", "IMG_ZOOM", "IMG_NOCTX") else {})
         x5 = (cfg.get("x5") or {}) if cond in ("X5", "X5I") or both else None
         if x5 is not None and vcfg.get("unified", False):
             raise ValueError("X5/X5I giữ prompt sciver_p*: không dùng cùng verifier.unified")
@@ -270,7 +270,8 @@ def build_all_inputs(cfg: dict, claims: list[ClaimInput], cond: str, llm, count:
                 notes = ROUND_PREFIX + "\n\n" + notes
             b = build_oracle(c, locs[c.claim_id], paper, table_cond, tables.get(c.paper_id, {}), root,
                              unified=vcfg.get("unified", False), notes=notes, text_bold=text_bold,
-                             white_background=cond in ("IMG_WHITE", "IMG_ZOOM"), zoom=cond == "IMG_ZOOM")
+                             white_background=cond in ("IMG_WHITE", "IMG_ZOOM"), zoom=cond == "IMG_ZOOM",
+                             no_context=cond == "IMG_NOCTX")
             if rec is not None:
                 b.meta.append({**{k: v for k, v in rec.items()
                                   if k not in ("claim_id", "condition", "notes", "notes_round", "cells", "checks")},
@@ -315,7 +316,8 @@ def run_verify(cfg: dict, args, llm=None, count: Callable[[str], int] | None = N
     if llm is None:  # pragma: no cover - GPU
         from sciverx.verifier.run_vllm import VllmClient
         llm = VllmClient(vcfg["model"], vcfg.get("max_model_len", 32768), vcfg.get("limit_mm_per_prompt"),
-                         revision=vcfg.get("revision"), engine=vcfg.get("engine"), patches=vcfg.get("patches"))
+                         revision=vcfg.get("revision"), engine=vcfg.get("engine"), patches=vcfg.get("patches"),
+                         answer_logprobs=vcfg.get("answer_logprobs", 0))
     if count is None:  # pragma: no cover
         from sciverx.m3_retrieve.stage import qwen_token_counter
         count = qwen_token_counter(vcfg["model"])

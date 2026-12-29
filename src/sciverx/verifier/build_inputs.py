@@ -47,7 +47,7 @@ def _require_locator(loc) -> OracleEvidenceLocator:
 def build_oracle(claim: ClaimInput, loc: OracleEvidenceLocator, paper: dict, table_condition: str,
                  tables: dict[str, TableRecord], data_root: str | Path, unified: bool = False,
                  notes: str = "", text_bold: bool = False, white_background: bool = False,
-                 zoom: bool = False) -> BuiltInput:
+                 zoom: bool = False, no_context: bool = False) -> BuiltInput:
     """S-oracle. table_condition ∈ IMG | G0 | G1 | E0 | E1. Biểu đồ luôn là ảnh.
 
     notes (X5, X5I): khối ô bảng và phép tính do M4/M5 dựng. Với bảng chữ (X5): chèn ngay sau khối
@@ -58,11 +58,13 @@ def build_oracle(claim: ClaimInput, loc: OracleEvidenceLocator, paper: dict, tab
     mặc định bỏ, xem tables/linearize.py).
     white_background (IMG_WHITE): ảnh bị nền đen khi chuyển RGB được đánh dấu để đặt lên nền trắng
     (luật: white_background.needs_white_background); ảnh khác và câu chữ giữ nguyên.
-    zoom (IMG_ZOOM): ảnh nhỏ được đánh dấu để phóng to (luật: zoom.needs_zoom); câu chữ giữ nguyên."""
+    zoom (IMG_ZOOM): ảnh nhỏ được đánh dấu để phóng to (luật: zoom.needs_zoom); câu chữ giữ nguyên.
+    no_context (IMG_NOCTX): ô Context của prompt để trống (bỏ văn bản bài báo); khung prompt, claim, caption, ảnh
+    giữ nguyên."""
     loc = _require_locator(loc)
     root = Path(data_root)
     items = loc.visual_items
-    ctx = prepare_context(paper, loc.section_ids)
+    ctx = "" if no_context else prepare_context(paper, loc.section_ids)
     caps = [_caption(paper, v["item_type"], v["item_id"]) for v in items]
     images, blocks, meta, white, zoomed = [], [], [], set(), set()
     for k, (v, cap) in enumerate(zip(items, caps), 1):

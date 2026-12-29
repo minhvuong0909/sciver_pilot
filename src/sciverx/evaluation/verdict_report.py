@@ -26,7 +26,7 @@ from sciverx.utils.claim_list import load_claim_list  # noqa: F401  (giữ tên 
 from sciverx.utils.io import read_jsonl
 
 SEEDS = ("t1_s1", "t1_s2", "t1_s3")
-ORDER = ("B0", "IMG", "IMG_WHITE", "IMG_ZOOM", "G0", "G1", "X5", "X5I", "C1", "X5IC", "X5IC_FIX", "X5IC_ROUND",
+ORDER = ("B0", "IMG", "IMG_WHITE", "IMG_ZOOM", "IMG_NOCTX", "G0", "G1", "X5", "X5I", "C1", "X5IC", "X5IC_FIX", "X5IC_ROUND",
          "X5IC_FAKE", "X5IC_ROUND_FAKE", "E0", "E1", "POT", "POT_NOEXEC")
 
 
@@ -147,19 +147,34 @@ def compare(a_out: list[VerifierOutput], b_out: list[VerifierOutput], golds: dic
 
 
 def build_report(run_dir: Path, golds: dict[str, GoldInfo], paper_of: dict[str, str] | None,
-                 reference: str = "IMG", n_boot: int = 1000, prereg_exclude: set[str] | None = None) -> dict:
+                 reference: str = "IMG", n_boot: int = 1000, prereg_exclude: set[str] | None = None,
+                 calibrate: list[str] | None = None) -> dict:
     """`prereg_exclude`: claim loại khỏi phân tích CHÍNH, chốt trước khi chạy (vd bảng chuẩn
     không đạt H2); None = không khai báo danh sách. Khi CÓ khai báo (kể cả danh sách rỗng),
-    mỗi so sánh in thêm một dòng `/all_claims` chỉ loại claim lỗi chạy."""
+    mỗi so sánh in thêm một dòng `/all_claims` chỉ loại claim lỗi chạy.
+    `calibrate`: điều kiện được hiệu chỉnh lệch yes không dùng nhãn (verifier/calibration.py); mỗi điều kiện X
+    thêm điều kiện ảo X_CAL (cùng câu trả lời, chỉ đổi kết luận) và dòng so sánh X_CAL_vs_X."""
     conds = load_conditions(run_dir)
     excl = error_claims(conds)
+    calib = {}
+    for name in calibrate or []:
+        if name in conds:
+            from sciverx.verifier.calibration import batch_calibrate
+            by_sample: dict[str, list] = {}
+            for o in conds[name]:
+                by_sample.setdefault(o.sample_name, []).append(o)
+            new = []
+            for sn, outs in by_sample.items():
+                cal, calib[f"{name}/{sn}"] = batch_calibrate(outs)
+                new += cal
+            conds[f"{name}_CAL"] = new
     declared = prereg_exclude is not None
     prereg = set(prereg_exclude or ())
     from sciverx.verifier.scoring import SCORER_VERSION
     rep: dict = {"run_dir": str(run_dir), "reference": reference, "scorer": SCORER_VERSION,
                  "excluded_error_claims": sorted(excl), "exclude_list_declared": declared,
                  "excluded_preregistered": sorted(prereg),
-                 "conditions": {}, "compare": {}}
+                 "conditions": {}, "compare": {}, "calibration": calib}
     for name, outs in conds.items():
         rep["conditions"][name] = summarize_condition(outs, golds)
     pairs = [(name, reference) for name in conds if name != reference and reference in conds]
@@ -180,6 +195,7 @@ def build_report(run_dir: Path, golds: dict[str, GoldInfo], paper_of: dict[str, 
             pairs.append((name, ref))
     if reference != "B0" and "B0" in conds:          # code gốc, khi mốc là IMG (góc nhìn "b0~t0")
         pairs += [(name, "B0") for name in conds if name in X5IC_ALL]
+    pairs += [(f"{n}_CAL", n) for n in calibrate or [] if f"{n}_CAL" in conds and reference != n]
     kinds = sorted({evidence_kind(golds[o.claim_id]) for outs in conds.values() for o in outs})
     for name, ref in pairs:
         for use in ("pred_new", "pred_old"):
@@ -233,6 +249,10 @@ def to_markdown(rep: dict) -> str:
         L.append(f"| {name} | {cell('t0')} | {seeds} | {cell('majority')} | {cell('b0')} | "
                  f"{st.get('parse_error', 0):.1f} | {st.get('empty', 0):.1f} | {st.get('error', 0):.1f} | "
                  f"{c['truncated_pct']:.1f} |")
+    for k, info in (rep.get("calibration") or {}).items():
+        L.append(f"\nHiệu chỉnh lệch yes `{k}` ({info['version']}, không dùng nhãn): độ lệch theo prompt "
+                 f"{info['bias_by_prompt']}; có điểm {info['n_scored']}/{info['n']}; "
+                 f"yes→no {info['yes_to_no']}, no→yes {info['no_to_yes']}.")
     L += ["\n## 2. Theo loại claim và nhãn (pred_new, lượt chính)\n"]
     types = sorted({t for c in rep["conditions"].values() for t in c["pred_new"]["by_claim_type"]})
     L += ["| Điều kiện (lượt) | " + " | ".join(types) + " | Entailed | Refuted |",

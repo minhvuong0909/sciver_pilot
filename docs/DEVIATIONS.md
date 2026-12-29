@@ -209,3 +209,16 @@ Trên 1.075 ảnh có ở máy local: 76 ảnh bị, không có ảnh bảng nà
 | Báo cáo | — | Thêm dòng `IMG_ZOOM_vs_IMG_WHITE` (chỉ khác việc phóng) | Tách tác dụng phóng to khỏi tác dụng đổi nền |
 
 Lưu ý: bài ICLR 2025 thử trên model nhận ảnh độ phân giải thấp. Qwen2.5-VL đã nhận ảnh gần cỡ thật, nên phóng to chỉ là nội suy (không thêm thông tin); lợi ích với Qwen chưa có bằng chứng, đây là điều lượt chạy kiểm.
+
+Kết quả lượt img_zoom_t0 (29/12, A40, 922 claim): IMG_ZOOM so IMG_WHITE −1,3 điểm, CI [−3,8; 1,3], p 0,38: tiêu chí chính
+không đạt. Nhóm chỉ biểu đồ −4,1 (p 0,017, chỉ báo).
+
+## IMG_NOCTX và hiệu chỉnh lệch yes (`img_noctx_calib_t0.yaml`)
+
+| Điểm | Trước | Bây giờ | Vì sao |
+|---|---|---|---|
+| Điều kiện `IMG_NOCTX` | Ô `Context:` chứa các section cấp 1 có bằng chứng (như code gốc) | Ô `Context:` để trống; khung prompt, claim, caption, ảnh giữ nguyên | Hướng 1 của thầy (bớt từng đầu vào); SciClaimEval (arXiv 2602.07621): không kèm ngữ cảnh thường tốt hơn |
+| `verifier.answer_logprobs` | Không xin logprobs | Xin top-k logprobs; lưu log p(yes), log p(no) ở token kết luận cuối (`answer_logprobs` trong verifier_outputs) | Cần điểm để hiệu chỉnh; không đổi token được sinh |
+| `eval.calibrate` | — | Thêm điều kiện ảo `X_CAL`: cùng câu trả lời, kết luận = yes khi s − trung bình s (theo prompt_id, trên chính lô) > 0 (`verifier/calibration.py`) | Batch calibration (Zhou et al., ICLR 2024, arXiv 2309.17249), không dùng nhãn; IMG nói yes 613/1000 |
+| Caption | — | Không bỏ | Prompt SciVer yêu cầu dựa vào "the image and the caption" |
+

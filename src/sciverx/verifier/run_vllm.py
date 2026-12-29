@@ -126,7 +126,8 @@ def apply_wsl_patches(patches: dict) -> list[str]:  # pragma: no cover - cần v
 class VllmClient:  # pragma: no cover - cần GPU và vllm
     def __init__(self, model: str, max_model_len: int = 32768, limit_mm_per_prompt: dict | None = None,
                  tensor_parallel_size: int = 1, gpu_memory_utilization: float = 0.9,
-                 revision: str | None = None, engine: dict | None = None, patches: dict | None = None):
+                 revision: str | None = None, engine: dict | None = None, patches: dict | None = None,
+                 answer_logprobs: int = 0):
         """`engine`: tham số thêm cho LLM(...) theo máy, vd máy 16 GB của Khoa:
         {cpu_offload_gb: 7, gpu_memory_utilization: 0.86, max_num_seqs: 16}. Khóa trong `engine`
         thắng tham số mặc định. `patches`: xem apply_wsl_patches."""
@@ -135,6 +136,7 @@ class VllmClient:  # pragma: no cover - cần GPU và vllm
         applied = apply_wsl_patches(patches or {})
         from vllm import LLM
         self.model_name = model
+        self.answer_logprobs = int(answer_logprobs or 0)   # > 0: xin top-k logprobs để hiệu chỉnh (calibration.py)
         kw = {"model": model, "max_model_len": max_model_len,
               "limit_mm_per_prompt": limit_mm_per_prompt or {"image": 2},
               "tensor_parallel_size": tensor_parallel_size,
@@ -160,11 +162,26 @@ class VllmClient:  # pragma: no cover - cần GPU và vllm
                 "url": "data:image/jpeg;base64," + base64.b64encode(img).decode()}} for img in req.images]
             content.append({"type": "text", "text": req.prompt})
             convs.append([{"role": "user", "content": content}])
-            sps.append(SamplingParams(temperature=req.temperature, max_tokens=req.max_tokens, seed=req.seed))
+            sps.append(SamplingParams(temperature=req.temperature, max_tokens=req.max_tokens, seed=req.seed,
+                                      logprobs=self.answer_logprobs or None))
         outs = self.llm.chat(convs, sps, use_tqdm=True)
         return [LLMResponse(text=o.outputs[0].text, finish_reason=o.outputs[0].finish_reason,
                             prompt_tokens=len(o.prompt_token_ids or []),
-                            output_tokens=len(o.outputs[0].token_ids)) for o in outs]
+                            output_tokens=len(o.outputs[0].token_ids),
+                            answer_logprobs=_answer_logprobs(o.outputs[0]) if self.answer_logprobs else None)
+                for o in outs]
+
+
+def _answer_logprobs(comp) -> dict | None:  # pragma: no cover - cần vllm
+    """Từ CompletionOutput của vLLM: token đã chọn và top-k ở mỗi vị trí → calibration.answer_logprobs."""
+    from sciverx.verifier.calibration import answer_logprobs
+    if not comp.logprobs:
+        return None
+    tokens, tops = [], []
+    for tid, d in zip(comp.token_ids, comp.logprobs):
+        tokens.append(d[tid].decoded_token if tid in d and d[tid].decoded_token is not None else "")
+        tops.append({(lp.decoded_token or ""): lp.logprob for lp in d.values()})
+    return answer_logprobs(tokens, tops)
 
 
 def _engine_info(llm) -> dict:  # pragma: no cover - cần vllm
@@ -310,5 +327,5 @@ def _run_chunk(llm, inputs: list[BuiltInput], imgs: list[tuple[list[bytes], list
             pred_old=pred_old(r.text) if not err else None,
             pred_new=pred_new(r.text) if not err else None, error=err,
             status=verifier_status(r.text, err), attempts=n, image_sizes=sz,
-            table_status=_table_status(b)))
+            table_status=_table_status(b), answer_logprobs=None if err else r.answer_logprobs))
     return outs

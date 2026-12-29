@@ -149,7 +149,7 @@ def run_report(cfg: dict, args) -> int:
             print(f"[report] eval.exclude_claims_file có claim không thuộc tập đang chấm: {sorted(unknown)[:5]}")
             return 2
     rep = build_report(rd, golds, paper_of, ev.get("reference", "IMG"), ev.get("bootstrap_n", 1000),
-                       prereg_exclude=prereg)
+                       prereg_exclude=prereg, calibrate=ev.get("calibrate"))
     if info is not None:
         rep["exclude_claims_file"] = info
     out = rd / "eval"
