@@ -174,13 +174,19 @@ class VllmClient:  # pragma: no cover - cần GPU và vllm
 
 def _answer_logprobs(comp) -> dict | None:  # pragma: no cover - cần vllm
     """Từ CompletionOutput của vLLM: token đã chọn và top-k ở mỗi vị trí → calibration.answer_logprobs."""
-    from sciverx.verifier.calibration import answer_logprobs
+    from sciverx.verifier.calibration import answer_logprobs, bpe_to_text
     if not comp.logprobs:
         return None
+    # vLLM 0.9.0.1 trả decoded_token ở dạng BPE thô ("ĠYes"): đổi về chữ thật trước khi tìm kết luận.
+    # Hai token thô ra cùng chữ (chỉ xảy ra với mảnh UTF-8 dở → U+FFFD): giữ logprob lớn hơn.
     tokens, tops = [], []
     for tid, d in zip(comp.token_ids, comp.logprobs):
-        tokens.append(d[tid].decoded_token if tid in d and d[tid].decoded_token is not None else "")
-        tops.append({(lp.decoded_token or ""): lp.logprob for lp in d.values()})
+        tokens.append(bpe_to_text(d[tid].decoded_token) if tid in d and d[tid].decoded_token is not None else "")
+        top: dict[str, float] = {}
+        for lp in d.values():
+            k = bpe_to_text(lp.decoded_token or "")
+            top[k] = max(top[k], lp.logprob) if k in top else lp.logprob
+        tops.append(top)
     return answer_logprobs(tokens, tops)
 
 

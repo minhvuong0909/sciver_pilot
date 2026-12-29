@@ -11,7 +11,7 @@ from sciverx.llm import ScriptedLLM
 from sciverx.schemas import VerifierOutput, VerifierRequest
 from sciverx.utils.io import read_jsonl
 from sciverx.verifier import stage
-from sciverx.verifier.calibration import FLOOR, answer_logprobs, batch_calibrate
+from sciverx.verifier.calibration import FLOOR, answer_logprobs, batch_calibrate, bpe_to_text
 from test_c1 import _cfg
 
 
@@ -121,3 +121,27 @@ def test_report_adds_calibrated_rows(tmp_path):
                 "IMG_CAL_vs_IMG/pred_new/label=Refuted"):
         assert key in rep["compare"]
     assert "Hiệu chỉnh lệch yes `IMG/t0`" in to_markdown(rep)
+
+
+def test_bpe_to_text_decodes_raw_vllm_tokens():
+    # vLLM 0.9.0.1 trả decoded_token trong logprobs ở dạng BPE thô (đo trên Pod A40, 29/12/2026)
+    assert bpe_to_text("ĠYes") == " Yes"
+    assert bpe_to_text("Ċ") == "\n"
+    assert bpe_to_text("is:") == "is:"
+    assert bpe_to_text("<|im_end|>") == "<|im_end|>"
+    assert bpe_to_text("Ã©") == "é"                 # "é" = 2 byte UTF-8
+    assert bpe_to_text("Ã") == "\ufffd"            # mảnh UTF-8 dở
+    assert bpe_to_text("中") == "中"                # ký tự ngoài bảng (đã là chữ thật): giữ nguyên
+
+
+def test_answer_logprobs_reads_raw_bpe_tokens_after_decoding():
+    raw = ["Therefore", ",", "Ġthe", "Ġfinal", "Ġanswer", "Ġis", ":", "ĠYes", ".", "<|im_end|>"]
+    raw_tops = [{t: 0.0} for t in raw]
+    raw_tops[7] = {"ĠYes": -0.0015, "ĠNo": -6.6265, "Ġ**": -8.88, "Yes": -11.75}
+    assert answer_logprobs(raw, raw_tops) is None   # lỗi cũ: chưa giải mã thì không đọc được
+    tokens = [bpe_to_text(t) for t in raw]
+    tops = [{bpe_to_text(k): v for k, v in d.items()} for d in raw_tops]
+    a = answer_logprobs(tokens, tops)
+    assert a["pos"] == 7
+    assert a["yes"] == pytest.approx(math.log(math.exp(-0.0015) + math.exp(-11.75)))
+    assert a["no"] == pytest.approx(-6.6265)

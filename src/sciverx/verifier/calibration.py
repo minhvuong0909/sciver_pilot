@@ -24,6 +24,32 @@ _STRIP = " \t\n*_'\"`$([.:,!)]"
 FLOOR = -30.0      # log p của nhãn không có trong top-k (gần như 0)
 
 
+def _bytes_to_unicode() -> dict[int, str]:
+    """Bảng byte → ký tự của tokenizer BPE mức byte (GPT-2, Qwen): byte in được giữ nguyên, byte còn lại
+    dời lên vùng 256+ (vd dấu cách 0x20 → "Ġ", xuống dòng 0x0A → "Ċ")."""
+    bs = list(range(ord("!"), ord("~") + 1)) + list(range(ord("¡"), ord("¬") + 1)) + list(range(ord("®"), ord("ÿ") + 1))
+    cs = bs[:]
+    n = 0
+    for b in range(256):
+        if b not in bs:
+            bs.append(b)
+            cs.append(256 + n)
+            n += 1
+    return dict(zip(bs, (chr(c) for c in cs)))
+
+
+_BYTE_OF = {c: b for b, c in _bytes_to_unicode().items()}
+
+
+def bpe_to_text(tok: str) -> str:
+    """Token BPE thô (vLLM 0.9.0.1 trả decoded_token trong logprobs ở dạng này, vd "ĠYes") → chữ thật (" Yes").
+    Byte UTF-8 bị cắt giữa hai token thành U+FFFD. Chuỗi có ký tự ngoài bảng (đã là chữ thật) giữ nguyên."""
+    try:
+        return bytes(_BYTE_OF[c] for c in tok).decode("utf-8", errors="replace")
+    except KeyError:
+        return tok
+
+
 def _word(tok: str) -> str | None:
     w = tok.strip(_STRIP).lower()
     return w if w in ("yes", "no") else None
