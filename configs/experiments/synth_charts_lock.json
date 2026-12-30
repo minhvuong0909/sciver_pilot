@@ -1,0 +1,24 @@
+{
+ "prompt_sha256": "6ae63abfcf7403ee00f43874292e82ce19fc606fd4a6c2126bbac970699c64d4",
+ "versions": [
+  "bar_2_off",
+  "bar_2_on",
+  "bar_4_off",
+  "bar_4_on",
+  "bar_8_off",
+  "bar_8_on",
+  "line_2_off",
+  "line_4_off",
+  "line_8_off"
+ ],
+ "thu": {
+  "images": 36,
+  "answers_sha256": "ac3829bb059ee751a215b6528b71643c896a59caac59740d03eaf3b08626ca9c",
+  "images_sha256": "4a8ee3a9a210a9b5cf2e41de006b0c5968fc3aebb1c2392089ace53a4f697044"
+ },
+ "chinh": {
+  "images": 540,
+  "answers_sha256": "32f2c2d951c048ab2631ce7ffd29e49f01b7ba1e38bb9e475d5fd80589b86d5f",
+  "images_sha256": "da50bab3e57dd6ecd426d8d45476a8e04e316f87209beed1fdb024942474ca11"
+ }
+}

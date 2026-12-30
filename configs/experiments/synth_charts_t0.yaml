@@ -1,0 +1,44 @@
+# Vì sao Qwen2.5-VL-7B đọc sai số trên biểu đồ? Biểu đồ TỰ VẼ từ số đặt trước, T=0, cùng prompt đọc biểu đồ của C1/X5IC.
+# Đáp án biết chắc từ lúc vẽ, nên không cần người kiểm. Không dùng claim, nhãn hay ảnh của SciVer.
+# Tiêu chí CHỐT và COMMIT trước khi chạy --set chinh; sau đó không sửa thiết kế, prompt, luật chấm hay ngưỡng.
+#
+# THIẾT KẾ: 60 bộ số, mỗi bộ vẽ 9 bản (540 hình). Các bản của một bộ dùng CÙNG số, trục, tên, màu, cỡ hình và chú thích.
+#   bar_2/4/8_off   cột, 2/4/8 nhóm, không in số        bar_2/4/8_on   như trên, có in số trên cột
+#   line_2/4/8_off  đường có điểm, 2/4/8 đường, không in số
+#   Mỗi bộ có một CẶP mà cả 9 bản đều vẽ (8 ô: 2 nhóm × 4 vùng). Hai nhóm của cặp chênh 2, 5, 10, 20 điểm trên trục 0–100,
+#   mỗi vùng một mức; nhóm nào cao hơn là ngẫu nhiên. Chênh 2 điểm = 11 điểm ảnh, mắt người phân biệt được.
+#   Trong một vùng, mọi nhóm chênh nhau ≥ 2 điểm nên không điểm nào che điểm nào.
+#   Không số thật nào chia hết cho 5, để thấy model có làm tròn hay không.
+#
+# LUẬT CHẤM (tự động): một ô ĐÚNG khi Qwen ghi đúng nhóm, đúng vùng, và lệch ≤ 2,5 điểm trên trục 0–100.
+#   Ô thiếu, bảng hỏng hoặc bị cắt = SAI. Mọi so sánh chỉ tính 8 ô của cặp, tức cùng những con số ở mọi bản.
+#   Đơn vị thống kê là bộ số (60): p đảo dấu ngẫu nhiên hai phía, khoảng tin cậy 95% bootstrap theo bộ.
+#
+# ĐIỀU KIỆN DÙNG ĐƯỢC: các bản CÓ in số đúng ≥ 90% ô. Không đạt → hình hoặc cách đọc bảng có vấn đề, không kết luận gì.
+# TIÊU CHÍ CHÍNH: tỉ lệ ô đúng, bar có in − bar không in (trung bình 2/4/8 nhóm): ≥ 10 điểm VÀ p < 0,05 VÀ khoảng tin cậy > 0.
+# PHỤ (không in số; hiệu chỉnh Holm cho 3 phép so):
+#   so_nhom     ô đúng: bar 2 nhóm − bar 8 nhóm (nhiều nhóm hơn thì cột cũng hẹp hơn: đây là tác dụng gộp của cả hai)
+#   muc_chenh   ghi đúng nhóm nào cao hơn: chênh 20 − chênh 2 điểm
+#   cot_duong   ô đúng: bar − line (trung bình 2/4/8 nhóm)
+#   Báo kèm, không kiểm định: "bằng nhau"/"đảo ngược" theo từng mức chênh, tỉ lệ số ghi tròn 5 và tròn 10, kết quả ở dung sai 5 điểm.
+#
+# KẾT LUẬN ĐƯỢC PHÉP:
+#   Đạt chính   → "trên biểu đồ tự vẽ, bỏ số in làm Qwen2.5-VL-7B đọc sai nhiều hơn" (nhân quả, vì chỉ đổi đúng yếu tố này).
+#   Không đạt   → chưa chứng minh được; tương quan trên 164 hình thật (95% so với 64%) vẫn chỉ là dấu hiệu.
+#   KHÔNG được nói: hình thật của paper cũng đúng mức đó; sửa chỗ đọc thì điểm kiểm chứng claim tăng.
+#
+# Chạy: xem đầu scripts/synth_charts.py. Trên Pod hỏi người cầm máy trước; mỗi lúc một job GPU.
+base: x1_cloud_full_t0.yaml
+experiment: synth_charts_t0
+synth:
+  seed: 2026
+  sets: 60
+  trial_sets: 4                # bộ số riêng, chỉ để xem code chạy và bảng tách được; không tính vào kết quả
+  max_chart_tokens: 1536       # như C1/X5IC
+  max_rows: 40
+  chunk_size: 64
+  tolerance: 2.5
+  tolerance_wide: 5
+  min_printed: 0.90
+  min_gain: 0.10
+  lock: configs/experiments/synth_charts_lock.json
