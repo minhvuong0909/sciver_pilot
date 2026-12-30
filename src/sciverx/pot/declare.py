@@ -11,7 +11,7 @@ import re
 from sciverx.pot.sandbox import run_code
 from sciverx.pot.table_frame import describe
 
-PROMPT_ID = "pot_declare_v1"
+PROMPT_ID = "pot_declare_v2"  # v2: thêm mục Rules và ví dụ "from ... to ...", sửa từ 36 claim thử
 # loại so sánh → (số ô ít nhất, số ô nhiều nhất, có cần số trong claim không)
 KINDS = {"value": (1, 1, True), "difference": (2, 2, True), "percent_change": (2, 2, True), "ratio": (2, 2, True),
          "greater": (2, 2, False), "less": (2, 2, False), "equal": (2, 2, False),
@@ -37,17 +37,24 @@ Split the claim into every separate statement that the table can check, and writ
   "ratio": A divided by B ("N times");
   "greater" / "less" / "equal": A compared with B, when the claim gives no number;
   "highest" / "lowest": A is the best or worst of several cells.
-- "claimed": the number the claim states for this statement, or null if it states none.
+- "claimed": one plain number that the claim states for this statement (write 2600, not 2.6K), or null if it states none.
 - "bound": "exact", "about", "more_than" or "less_than", following the wording of the claim.
 - "cells": the cells, A first and then B, each as {{"table": ..., "row": ..., "col": ..., "value": the number you read in the image}}. Use the row and column labels listed above.
 - "among": only for "highest" / "lowest" with a single cell: "column" if A is compared with all rows of its column, "row" if with all columns of its row. To compare with only some cells, list A first and then those cells.
 Put every statement that cannot be checked this way (explanations, averages, information that is not in the table) in "cannot_check" as a short text.
 
+Rules:
+- "value" has exactly ONE cell and one number. A statement with two numbers, such as "from 40 to 52" or "52 vs 40", needs one "value" entry for each number.
+- "difference", "percent_change", "ratio", "greater", "less" and "equal" have exactly TWO different cells. If the table itself already prints the gain or the percentage in one cell, use "value" with that cell.
+- "kind" must be one of the nine words above, never null and never "cannot_check". A statement that fits none of them goes only in the "cannot_check" list, as text, not in "checks".
+
 Example of the format (invented table, do not copy its content):
-Claim: "Alpha scores 71.5 on Dev, over 3 points more than Beta, and is the fastest model because it is small."
+Claim: "Alpha scores 71.5 on Dev, over 3 points more than Beta, rises from 71.5 on Dev to 74 on Test, and is the fastest model because it is small."
 {{"checks": [
  {{"part": "Alpha scores 71.5 on Dev", "kind": "value", "claimed": 71.5, "bound": "exact", "cells": [{{"table": "T1", "row": "Alpha", "col": "Dev", "value": 71.5}}]}},
  {{"part": "over 3 points more than Beta", "kind": "difference", "claimed": 3, "bound": "more_than", "cells": [{{"table": "T1", "row": "Alpha", "col": "Dev", "value": 71.5}}, {{"table": "T1", "row": "Beta", "col": "Dev", "value": 69.0}}]}},
+ {{"part": "from 71.5 on Dev", "kind": "value", "claimed": 71.5, "bound": "exact", "cells": [{{"table": "T1", "row": "Alpha", "col": "Dev", "value": 71.5}}]}},
+ {{"part": "to 74 on Test", "kind": "value", "claimed": 74, "bound": "exact", "cells": [{{"table": "T1", "row": "Alpha", "col": "Test", "value": 73.8}}]}},
  {{"part": "is the fastest model", "kind": "lowest", "claimed": null, "bound": "exact", "cells": [{{"table": "T1", "row": "Alpha", "col": "Time (s)", "value": 12}}], "among": "column"}}],
  "cannot_check": ["because it is small"]}}
 
