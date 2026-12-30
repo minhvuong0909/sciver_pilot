@@ -1,0 +1,47 @@
+# Phép thử "note đúng": nếu số đọc từ biểu đồ là ĐÚNG thì Qwen2.5-VL-7B có kết luận tốt hơn không? Validation, T=0.
+# Đây là phép CHẨN ĐOÁN, không phải cải tiến: số do người ghi, không được báo như điểm của hệ thống.
+# Tiêu chí CHỐT trước khi có bảng nào do người ghi và trước mọi lượt chạy của config này; không sửa sau khi chạy.
+#
+# Điều kiện (cùng phiên máy; ảnh, prompt SciVer, claim, caption, ngữ cảnh giống hệt nhau):
+#   IMG       không note
+#   C1        note biểu đồ do Qwen2.5-VL-7B đọc (ở claim chỉ có biểu đồ, C1 = X5IC)
+#   C1_HUMAN  note biểu đồ do NGƯỜI đọc; cùng nhãn khối, vị trí, định dạng với C1, chỉ khác người đọc
+# Claim: mọi bằng chứng là biểu đồ đã có bảng do người ghi. Biểu đồ chọn theo luật cố định (scripts/human_notes.py):
+#   mọi biểu đồ là bằng chứng duy nhất của ít nhất một claim (263 hình, 282 claim), xếp theo sha256, chia 4 phần.
+#   Người ghi và người kiểm chỉ thấy ảnh và chú thích. Hình không đọc được bị bỏ trước khi biết kết quả.
+#   Làm phần 1, 2 rồi mới tới 3, 4. Số phần phải chốt (commit file bảng) TRƯỚC khi chạy; không ghi thêm hình sau khi xem kết quả.
+#
+# TIÊU CHÍ (góc nhìn t0). "Hơn rõ" = Δ > 0, McNemar chính xác p < 0,05 VÀ CI 95% bootstrap theo bài (1.000 lần, seed 2026)
+# nằm hẳn trên 0.
+#   CHÍNH: "C1_HUMAN_vs_IMG/pred_new".
+#   PHỤ:   "C1_HUMAN_vs_C1/pred_new"; từng nhãn ".../label=Entailed", ".../label=Refuted".
+#   Cách đọc:
+#     CHÍNH hơn rõ, PHỤ hơn rõ      → note đọc sai là điểm nghẽn đáng sửa (OCR, model đọc tốt hơn).
+#     CHÍNH hơn rõ, PHỤ không        → note có ích, chưa rõ đọc đúng hơn thì ích hơn.
+#     CHÍNH không hơn rõ             → chưa thấy note đúng giúp được. KHÔNG viết "do model": xem CI; chỉ khi cận trên CI
+#                                      dưới 5 điểm mới được nói "đọc đúng hơn khó giúp nhiều".
+#     C1_HUMAN vẫn sai nhiều dù hơn  → phần còn lại không giải thích được bằng note biểu đồ.
+#   Mức nhỏ nhất dễ thấy (ước tính theo tỉ lệ đổi kết luận 31% của lượt 29/12): 100 claim ≈ 15 điểm, 140 ≈ 13, 200 ≈ 11, 280 ≈ 9.
+# Giới hạn: chỉ claim có biểu đồ đọc được; phần lớn loại direct và analytical; người cũng chỉ ước lượng khi hình không in số.
+#
+# Chạy (dùng prep có sẵn data/processed_full; hỏi người cầm máy trước; mỗi lúc một job GPU):
+#   CFG=configs/experiments/human_notes_t0.yaml STEP=check  bash scripts/run_x1_cloud.sh
+#   CFG=configs/experiments/human_notes_t0.yaml STEP=g1     bash scripts/run_x1_cloud.sh
+#   CFG=configs/experiments/human_notes_t0.yaml STEP=report bash scripts/run_x1_cloud.sh
+base: x1_cloud_full_t0.yaml
+experiment: human_notes_t0
+selection: {allow_mixed: true, include_no_table: true, human_tables_only: true}
+verifier:
+  table_conditions: [IMG, C1, C1_HUMAN]
+  reuse_identical: {C1: IMG, C1_HUMAN: [C1, IMG]}   # request giống hệt thì chép, không sinh lại
+  log_claims: all
+eval:
+  reference: IMG
+c1:                          # như X5IC đã báo cáo
+  notes_version: 1
+  max_chart_tokens: 1536
+  max_rows: 40
+  chunk_size: 64
+c1_human:
+  tables_file: configs/experiments/human_chart_tables.jsonl   # do scripts/human_notes.py finish tạo
+  min_claims: 100            # ít hơn thì dừng, không tốn GPU

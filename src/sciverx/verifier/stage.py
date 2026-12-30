@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Callable
 
 from sciverx import chart_readings
-from sciverx.chart_assist import CHART_PROMPT_VERSION, extract_charts, render_chart_notes
+from sciverx.chart_assist import CHART_PROMPT_VERSION, extract_charts, parse_markdown_table, render_chart_notes
 from sciverx.data.loader import load_paper
 from sciverx.evaluation.gold_access import load_gold
 from sciverx.evaluation.retrieval_metrics import evidence_kind
@@ -30,6 +30,7 @@ from sciverx.oracle_assist import ROUND_PREFIX, oracle_assist_many
 from sciverx.pipeline import run_claim
 from sciverx.schemas import ClaimInput, EvidenceUnit, OracleEvidenceLocator, TableRecord, VerifierOutput
 from sciverx.utils.claim_list import check_locked, exclude_file_info
+from sciverx.utils.hashing import sha256_file
 from sciverx.utils.io import read_json, read_jsonl, write_jsonl
 from sciverx.utils.manifest import build_manifest, find_or_make_run_id, open_run_dir, update_manifest
 from sciverx.utils.progress import ChunkLogger
@@ -133,10 +134,12 @@ def chart_notes_for_claims(cfg: dict, claims: list[ClaimInput], locs: dict, llm,
 def filter_evidence_kinds(claims: list[ClaimInput], cfg: dict) -> list[ClaimInput]:
     """selection.evidence_kinds (vd [chart_only]): chỉ giữ claim thuộc các nhóm bằng chứng đã chọn.
     selection.black_background_only: true: chỉ giữ claim có ít nhất một ảnh bằng chứng bị nền đen.
+    selection.human_tables_only: true: chỉ giữ claim mà MỌI bằng chứng là biểu đồ đã có bảng do người ghi (C1_HUMAN).
     Đọc vị trí bằng chứng (không label) từ gold.jsonl, như S-oracle."""
     sel = cfg.get("selection") or {}
     kinds, black_only = sel.get("evidence_kinds"), sel.get("black_background_only", False)
-    if not kinds and not black_only:
+    human_only = sel.get("human_tables_only", False)
+    if not kinds and not black_only and not human_only:
         return claims
     golds = load_gold(work_dir(cfg) / "gold.jsonl")
     keep = claims
@@ -148,7 +151,40 @@ def filter_evidence_kinds(claims: list[ClaimInput], cfg: dict) -> list[ClaimInpu
         keep = [c for c in keep if any(needs_white_background(root / v["image_path"])
                                        for v in golds[c.claim_id].visual_items)]
         print(f"[verify] selection.black_background_only: {len(keep)}/{n} claim", flush=True)
+    if human_only:
+        have, n = human_tables(cfg), len(keep)
+        keep = [c for c in keep if all(v["item_type"] != "table" and v["image_path"] in have
+                                       for v in golds[c.claim_id].visual_items)]
+        print(f"[verify] selection.human_tables_only: {len(keep)}/{n} claim", flush=True)
+        least = int(cfg["c1_human"].get("min_claims", 0))
+        if len(keep) < least:
+            raise ValueError(f"chỉ có {len(keep)} claim có bảng do người ghi, cần ít nhất {least} (c1_human.min_claims)")
     return keep
+
+
+def human_tables(cfg: dict) -> dict[str, str]:
+    """image_path → bảng do người đọc biểu đồ (scripts/human_notes.py finish). Bảng phải còn nguyên sau
+    parse_markdown_table, tức đúng định dạng và giới hạn dòng của bảng do model đọc ở C1."""
+    path = Path(cfg["c1_human"]["tables_file"])
+    if not path.exists():
+        raise FileNotFoundError(f"c1_human.tables_file không có: {path}; chạy scripts/human_notes.py finish trước")
+    out: dict[str, str] = {}
+    for r in read_jsonl(path):
+        table, _, err = parse_markdown_table(r["table"], int((cfg.get("c1") or {}).get("max_rows", 40)))
+        if err or table != r["table"] or r["image_path"] in out:
+            raise ValueError(f"{path}: bảng của {r['image_path']} hỏng hoặc lặp ({err or 'khác bản chuẩn hóa'})")
+        out[r["image_path"]] = table
+    print(f"[c1_human] {len(out)} bảng, sha256 {sha256_file(path)[:16]}", flush=True)
+    return out
+
+
+def human_chart_notes(cfg: dict, claims: list[ClaimInput], locs: dict) -> dict[str, str]:
+    """C1_HUMAN: như C1 (cùng nhãn khối, cùng vị trí, cùng định dạng), chỉ khác người đọc biểu đồ thay cho model."""
+    tables = human_tables(cfg)
+    need = {it["image_path"] for it in chart_images(Path(cfg["paths"]["data_root"]), claims, locs)}
+    if need - tables.keys():
+        raise ValueError(f"{len(need - tables.keys())} biểu đồ chưa có bảng do người ghi; đặt selection.human_tables_only")
+    return notes_from_tables(claims, locs, tables, int((cfg.get("c1") or {}).get("notes_version", 1)))
 
 
 def fixed_chart_notes(cfg: dict, claims: list[ClaimInput], locs: dict, llm, x5ic_dir: Path | None,
@@ -212,9 +248,10 @@ def build_all_inputs(cfg: dict, claims: list[ClaimInput], cond: str, llm, count:
         # X5IC_FIX, X5IC_ROUND, X5IC_FAKE, X5IC_ROUND_FAKE = X5IC, chỉ đổi nguồn khối số liệu biểu đồ
         # (sciverx.chart_readings); X5IC_ROUND và X5IC_ROUND_FAKE đổi thêm lời ghi chú
         both = cond in chart_readings.X5IC_ALL
-        table_cond = "IMG" if both else {"X5": "G1", "X5I": "IMG", "C1": "IMG", "IMG_WHITE": "IMG"}.get(cond, cond)
+        table_cond = "IMG" if both else {"X5": "G1", "X5I": "IMG", "C1": "IMG", "C1_HUMAN": "IMG",
+                                                "IMG_WHITE": "IMG"}.get(cond, cond)
         tables = (_tables_by_paper(cfg, "G1" if cond in ("X5", "X5I") or both else cond)
-                  if cond not in ("IMG", "C1", "IMG_WHITE") else {})
+                  if cond not in ("IMG", "C1", "C1_HUMAN", "IMG_WHITE") else {})
         x5 = (cfg.get("x5") or {}) if cond in ("X5", "X5I") or both else None
         if x5 is not None and vcfg.get("unified", False):
             raise ValueError("X5/X5I giữ prompt sciver_p*: không dùng cùng verifier.unified")
@@ -250,6 +287,8 @@ def build_all_inputs(cfg: dict, claims: list[ClaimInput], cond: str, llm, count:
         x5ic_dir = assist_cache.parent if assist_cache is not None else None
         if cond in (chart_readings.FIX, chart_readings.ROUND):
             chart_notes = fixed_chart_notes(cfg, claims, locs, llm, x5ic_dir, load_image)
+        elif cond == "C1_HUMAN":
+            chart_notes = human_chart_notes(cfg, claims, locs)
         elif cond in (chart_readings.FAKE, chart_readings.ROUND_FAKE):
             chart_notes = fake_chart_notes(cfg, claims, locs, x5ic_dir, fixed=cond == chart_readings.ROUND_FAKE)
         text_bold = bool(vcfg.get("text_bold", False))

@@ -13,6 +13,7 @@
 #   X5I: CFG=configs/experiments/x5i_cloud_t0.yaml rồi STEP=g1 (IMG, G1, X5, X5I; ảnh bảng + ghi chú)
 #   C1: CFG=configs/experiments/c1_cloud_t0.yaml rồi STEP=g1 (IMG, đọc biểu đồ, C1; 515 claim chỉ biểu đồ)
 #   X5IC_FIX, X5IC_ROUND, X5IC_FAKE, X5IC_ROUND_FAKE: CFG=configs/experiments/x5ic_7b_t0.yaml rồi STEP=g1 (7B làm mọi bước)
+#   C1_HUMAN (note đúng, người đọc biểu đồ): CFG=configs/experiments/human_notes_t0.yaml rồi STEP=check, g1, report
 #   IMG_WHITE: CFG=configs/experiments/img_white_t0.yaml rồi STEP=g1 (IMG, IMG_WHITE; chỉ claim có ảnh bị nền đen)
 #   STEP=report bash scripts/run_x1_cloud.sh   nhập B0, so G1 với B0
 # Biến tùy chọn: CFG, PARITY_CFG, PARITY_IDS, SCIVER_DIR.
@@ -66,6 +67,11 @@ require_committed_exclude() {
   git ls-files --error-unmatch "$excl" >/dev/null 2>&1 && git diff --quiet HEAD -- "$excl" \
     || { echo "$excl chưa commit hoặc có thay đổi chưa commit; commit trước khi chạy"; exit 2; }
   echo "danh sách loại: $excl ($(grep -cv '^\s*#' "$excl") claim), sha256 $(sha256sum "$excl" | cut -c1-16)…"
+  local human   # bảng do người ghi cũng phải chốt (commit) trước khi chạy
+  human=$(python -c "import sys; from sciverx.config import load_config; print((load_config(sys.argv[1]).get('c1_human') or {}).get('tables_file') or '')" "$CFG") || exit 1
+  [ -n "$human" ] || return 0
+  git ls-files --error-unmatch "$human" >/dev/null 2>&1 && git diff --quiet HEAD -- "$human" \
+    || { echo "$human chưa có hoặc chưa commit; commit trước khi chạy"; exit 2; }
 }
 
 run_dir() {  # thư mục lượt chạy (run_id) của một config

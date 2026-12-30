@@ -197,3 +197,12 @@ Mọi bước dùng model vẫn do Qwen2.5-VL-7B làm. Ảnh đưa verifier và 
 | `selection.black_background_only` | — | Chỉ giữ claim có ít nhất một ảnh bị ảnh hưởng (không đọc nhãn) | Claim khác có request giống hệt IMG, chạy thêm chỉ tốn GPU |
 
 Trên 1.075 ảnh có ở máy local: 76 ảnh bị, không có ảnh bảng nào, thuộc 77/922 claim (208 claim còn thiếu ảnh ở máy này, nên số trên máy thuê có thể cao hơn). `scripts/count_transparent_images.py` dùng luật khác (diện tích trong suốt ≥ 20%, ≥ 50% tối) nên đếm ra số khác.
+
+## C1_HUMAN: note biểu đồ do người đọc (`human_notes_t0.yaml`)
+
+| Điểm | Trước | Bây giờ | Vì sao |
+|---|---|---|---|
+| Điều kiện `C1_HUMAN` | C1: bảng số do Qwen2.5-VL-7B đọc từ biểu đồ | Cùng khối, vị trí, định dạng; bảng do người đọc, người khác kiểm (`scripts/human_notes.py`) | Tách lỗi đọc biểu đồ khỏi lỗi kết luận của model |
+| `selection.human_tables_only` | — | Chỉ giữ claim mà mọi bằng chứng là biểu đồ đã có bảng do người ghi | Ba điều kiện so trên cùng claim |
+
+Lưu ý: đây là phép chẩn đoán, không phải điểm của hệ thống. Người ghi không thấy claim, nhãn hay bảng của Qwen.
