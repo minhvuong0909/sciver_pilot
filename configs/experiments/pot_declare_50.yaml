@@ -1,0 +1,38 @@
+# PoT v2, bước 1: Qwen2.5-VL-7B có KHAI BÁO đúng số trong claim, ô bảng và loại so sánh không? Validation, T=0.
+# Tiêu chí CHỐT và COMMIT trước khi chạy 50 claim; sau đó không sửa prompt, danh sách claim, luật chấm hay ngưỡng.
+#
+# Claim: chỉ có bảng, ngoài danh sách loại 78 claim, có bảng máy đọc được, và ngoài pot_declare_used_ids.txt
+#   (20 claim thử prompt PoT cũ + 54 claim PoT đã đọc tay, trùng 2). 25 claim đúng + 25 claim sai, xếp theo sha256(seed:claim_id).
+#   Danh sách và sha256 của mọi prompt nằm trong pot_declare_50.json; lệnh run dừng nếu prompt hay bảng khác bản khóa.
+# Chỉnh prompt: chỉ trên claim trong pot_declare_used_ids.txt mà chỉ có bảng đọc được (--set thu). Đổi prompt thì chạy lại `lock` và commit TRƯỚC khi chạy 50 claim.
+#
+# LUẬT CHẤM: một claim ĐÚNG khi cả bốn ý đều đúng.
+#   so    con số và mức (đúng bằng, khoảng, hơn, dưới) chép đúng như claim nói. Claim có thể sai: số khác bảng KHÔNG phải lỗi.
+#   o     mọi ô là đúng ô mà claim nói tới, đúng thứ tự A rồi B; "cao nhất/thấp nhất" so đúng phạm vi.
+#   loai  đúng loại so sánh claim nói (hiệu tuyệt đối khác phần trăm tương đối).
+#   du    không bỏ sót ý nào kiểm được bằng bảng, không thêm ý claim không nói. Khai "không kiểm được" chỉ đúng khi
+#         người chấm cũng thấy bảng không kiểm được ý đó.
+#   Tự động tính SAI, không cần chấm: JSON hỏng hoặc thiếu mục, câu trả lời bị cắt, có ô Python không tra được.
+#   Hai người chấm độc lập, không thấy nhãn đúng/sai của claim. Claim nào hai người lệch thì người thứ ba quyết định.
+#
+# NGƯỠNG: đúng ≥ 40/50 VÀ ≥ 18/25 ở claim đúng.
+#   ĐẠT       → mới viết phần Python so có dung sai. Chưa có nghĩa là điểm sẽ tăng. Trước lượt chạy đầy đủ phải chốt thêm:
+#               Python kết luận luôn, hay chèn kết quả rồi để Qwen kết luận; tiêu chí chính như pot_cloud_t0.yaml.
+#   KHÔNG ĐẠT → dừng PoT v2. Viết: "với prompt đã thử, Qwen2.5-VL-7B khai báo đúng X/50 claim chỉ có bảng, thấp hơn
+#               ngưỡng chốt trước". Không viết "PoT có giới hạn" nói chung.
+# Giới hạn: một prompt, 50 claim (X/50 có khoảng tin cậy cỡ ±11 điểm), chỉ claim có bảng và không có biểu đồ.
+#
+# Chạy trên Pod (hỏi người cầm máy trước; mỗi lúc một job GPU):
+#   python scripts/pot_declare.py run --set thu    # claim đã dùng trước đây, để chỉnh prompt
+#   python scripts/pot_declare.py run --set 50     # một lần, sau khi đã commit
+# Trên máy nhóm: sheet → hai người chấm → score (xem scripts/pot_declare.py)
+base: x1_cloud_full_t0.yaml
+experiment: pot_declare_50
+declare:
+  seed: 2026
+  per_label: 25
+  max_tokens: 1536
+  min_correct: 40
+  min_correct_entailed: 18
+  used_ids: configs/experiments/pot_declare_used_ids.txt
+  lock: configs/experiments/pot_declare_50.json
