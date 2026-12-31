@@ -19,6 +19,7 @@ class LLMRequest:
     seed: int | None = None
     max_tokens: int = 1024
     system: str | None = None
+    choices: tuple[str, ...] | None = None   # ép model trả lời đúng một chuỗi trong danh sách
 
 
 @dataclass

@@ -136,7 +136,11 @@ class VllmClient:  # pragma: no cover - cần GPU và vllm
                 "url": "data:image/jpeg;base64," + base64.b64encode(img).decode()}} for img in req.images]
             content.append({"type": "text", "text": req.prompt})
             convs.append([{"role": "user", "content": content}])
-            sps.append(SamplingParams(temperature=req.temperature, max_tokens=req.max_tokens, seed=req.seed))
+            extra = {}
+            if req.choices:
+                from vllm.sampling_params import GuidedDecodingParams
+                extra["guided_decoding"] = GuidedDecodingParams(choice=list(req.choices))
+            sps.append(SamplingParams(temperature=req.temperature, max_tokens=req.max_tokens, seed=req.seed, **extra))
         outs = self.llm.chat(convs, sps, use_tqdm=True)
         return [LLMResponse(text=o.outputs[0].text, finish_reason=o.outputs[0].finish_reason,
                             prompt_tokens=len(o.prompt_token_ids or []),

@@ -1,0 +1,40 @@
+# PoT v3 bước 2: Qwen2.5-VL-7B có chọn đúng ô trong bảng không, khi chỉ phải trả lời một mã trong danh sách?
+# T=0, vLLM ép câu trả lời nằm trong danh sách (guided choice). Cách hỏi: src/sciverx/pot/cell_pick.py (cell_pick_v1).
+#
+# ĐÁP ÁN TỰ ĐỘNG, không cần người chấm: claim ĐÚNG, chỉ có bảng, và số chỉ khớp MỘT ô trong mọi bảng của claim → ô đó là đáp án.
+#   Bỏ số đứng ngay sau "@" ("NDCG@20" là tên thang đo; khi xem trước, 2/86 số như vậy khớp nhầm ô).
+#   Danh sách và đáp án: cell_pick_items.json. 84 số của 39 claim, đều thuộc nửa dev của cell_choice_split.json.
+#   Bộ thử (20 số, mỗi claim một số, claim có cả bảng và biểu đồ) chỉ để xem code chạy và câu hỏi có rõ không; được sửa câu hỏi
+#   tối đa một lần theo bộ thử, rồi khóa và commit lại TRƯỚC khi chạy bộ chính. Bộ chính chạy một lần.
+#
+# TIÊU CHÍ CHÍNH (cả ba); hai điều kiện đầu trên 84 số của bộ chính:
+#   dung_khi_chac   trong các số mà hai lượt chọn cùng một ô: ≥ 90% đúng ô (bảng, hàng và cột).
+#   phu             hai lượt chọn cùng một ô ở ≥ 50% số.
+#   chon_bua        BỘ VẮNG, 67 số của 36 claim đúng, không khớp ô nào trong bảng (câu trả lời nên là NONE): hai lượt vẫn chọn
+#                   cùng một ô ở ≤ 10% số. Chọn bừa mà chắc thì Python thấy số lệch và bác nhầm claim đúng.
+#   Vì sao tính trên số CHẮC: trong pipeline, số không chắc sẽ bị bỏ và giữ câu trả lời của bản chỉ ảnh.
+#   Câu hỏi chỉ che số đang hỏi (và chỗ trùng giá trị, mức chênh); số khác giữ nguyên vì có thể là điều kiện để tìm ô.
+#   Mọi bước đều có lựa chọn NONE. NONE = không dùng số này và giữ câu trả lời chỉ ảnh, KHÔNG kết luận "sai": ở claim đúng của
+#   hai nửa, 64/172 claim (12/92 claim chỉ có bảng) có số không nằm trong bảng; luật "vắng → sai" đã đo và không đạt.
+#   Danh sách không lọc trước theo tên: đã tách hàng rồi cột nên trung vị chỉ 7 hàng và 6 cột; thiên vị vị trí do lượt đảo bắt.
+#   Báo kèm, không kiểm định: tỉ lệ đúng của lượt 1 trên cả 84 số, sai ở bước nào (bảng, hàng, cột), KTC 95% bootstrap theo claim.
+#
+# KẾT LUẬN ĐƯỢC PHÉP:
+#   Đạt        → chọn ô không còn là điểm nghẽn rõ rệt trên claim đúng có số nằm ở một ô; được viết bước ghép vào pipeline,
+#                có bản đối chứng đổi cùng số claim sang "sai" một cách ngẫu nhiên.
+#   Không đạt  → dừng PoT; ghi tỉ lệ đúng vào phần phân tích lỗi.
+#   KHÔNG được nói: điểm kiểm chứng claim tăng; mức đúng này cũng đúng cho claim sai, claim có biểu đồ hay số nằm ở nhiều ô.
+# Giới hạn: các claim này nhóm từng đọc; đáp án suy ra từ con số nên vẫn có thể trùng ngẫu nhiên ở vài số.
+#
+# Chạy: xem đầu scripts/cell_pick.py. Trên Pod hỏi người cầm máy trước; mỗi lúc một job GPU.
+base: x1_cloud_full_t0.yaml
+experiment: cell_pick_t0
+cell_pick:
+  split: configs/experiments/cell_choice_split.json
+  items: configs/experiments/cell_pick_items.json
+  seed: 2026
+  trial: 20
+  min_precision: 0.90
+  min_coverage: 0.50
+  max_absent_guess: 0.10
+  bootstrap: 5000
