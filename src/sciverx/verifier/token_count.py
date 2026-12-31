@@ -94,7 +94,7 @@ def run(cfg: dict, args, count: Callable[[str], int] | None = None, embedder=Non
     claims = filter_evidence_kinds(filter_claims(read_jsonl(work_dir(cfg) / "claims_input.jsonl", ClaimInput), cfg), cfg)
     if count is None:  # pragma: no cover - cần transformers
         from sciverx.m3_retrieve.stage import qwen_token_counter
-        count = qwen_token_counter(vcfg["model"])
+        count = qwen_token_counter(vcfg["model"], vcfg.get("revision"))
     if embedder is None and vcfg["setting"] == "S-retr" and vcfg.get("method", "hybrid") != "bm25":  # pragma: no cover
         from sciverx.m3_retrieve.rankers import SentenceTransformerEmbedder
         embedder = SentenceTransformerEmbedder(cfg["m1"]["units"]["embed_model"])

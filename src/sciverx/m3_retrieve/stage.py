@@ -20,9 +20,10 @@ from sciverx.utils.io import read_jsonl, write_jsonl
 from sciverx.utils.manifest import build_manifest, find_or_make_run_id, open_run_dir
 
 
-def qwen_token_counter(model: str) -> Callable[[str], int]:  # pragma: no cover
+def qwen_token_counter(model: str, revision: str | None = None) -> Callable[[str], int]:
+    """`revision`: đúng bản model đã khóa trong config; cần khi chạy offline vì cache không có nhánh main."""
     from transformers import AutoTokenizer
-    tok = AutoTokenizer.from_pretrained(model)
+    tok = AutoTokenizer.from_pretrained(model, **({"revision": revision} if revision else {}))
     return lambda text: len(tok(text, add_special_tokens=False)["input_ids"])
 
 
@@ -71,7 +72,7 @@ def run(cfg: dict, args) -> int:  # pragma: no cover - cần model thật; logic
     if need_dense:
         from sciverx.m3_retrieve.rankers import SentenceTransformerEmbedder
         embedder = SentenceTransformerEmbedder(cfg["m1"]["units"]["embed_model"])
-    count = qwen_token_counter(cfg["verifier"]["model"])
+    count = qwen_token_counter(cfg["verifier"]["model"], cfg["verifier"].get("revision"))
     exp = cfg.get("experiment", "x2_retrieval")
     run_id = find_or_make_run_id(cfg["paths"]["outputs"], exp, cfg["split"], cfg)
     run_dir = open_run_dir(cfg["paths"]["outputs"], build_manifest(run_id, cfg, [c.claim_id for c in claims]))

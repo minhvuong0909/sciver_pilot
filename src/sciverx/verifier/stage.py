@@ -214,7 +214,7 @@ def run_verify(cfg: dict, args, llm=None, count: Callable[[str], int] | None = N
                          chat_template_kwargs=vcfg.get("chat_template_kwargs"))
     if count is None:  # pragma: no cover
         from sciverx.m3_retrieve.stage import qwen_token_counter
-        count = qwen_token_counter(vcfg["model"])
+        count = qwen_token_counter(vcfg["model"], vcfg.get("revision"))
     if embedder is None and vcfg["setting"] != "S-oracle" and vcfg.get("method", "hybrid") != "bm25":  # pragma: no cover
         from sciverx.m3_retrieve.rankers import SentenceTransformerEmbedder
         embedder = SentenceTransformerEmbedder(cfg["m1"]["units"]["embed_model"])
