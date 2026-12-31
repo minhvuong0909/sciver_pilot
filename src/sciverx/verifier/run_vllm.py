@@ -102,21 +102,24 @@ def apply_wsl_patches(patches: dict) -> list[str]:  # pragma: no cover - cần v
 class VllmClient:  # pragma: no cover - cần GPU và vllm
     def __init__(self, model: str, max_model_len: int = 32768, limit_mm_per_prompt: dict | None = None,
                  tensor_parallel_size: int = 1, gpu_memory_utilization: float = 0.9,
-                 revision: str | None = None, engine: dict | None = None, patches: dict | None = None):
+                 revision: str | None = None, engine: dict | None = None, patches: dict | None = None,
+                 chat_template_kwargs: dict | None = None):
         """`engine`: tham số thêm cho LLM(...) theo máy, vd máy 16 GB của Khoa:
         {cpu_offload_gb: 7, gpu_memory_utilization: 0.86, max_num_seqs: 16}. Khóa trong `engine`
-        thắng tham số mặc định. `patches`: xem apply_wsl_patches."""
+        thắng tham số mặc định. `patches`: xem apply_wsl_patches. `chat_template_kwargs`: tham số cho
+        khuôn hội thoại của model, vd {enable_thinking: false} của Qwen3.5; None = gọi y như trước."""
         if patches:
             os.environ.setdefault("VLLM_ENABLE_V1_MULTIPROCESSING", "0")  # phải đặt trước khi import vllm
         applied = apply_wsl_patches(patches or {})
         from vllm import LLM
         self.model_name = model
+        self.chat_kw = {"chat_template_kwargs": dict(chat_template_kwargs)} if chat_template_kwargs else {}
         kw = {"model": model, "max_model_len": max_model_len,
               "limit_mm_per_prompt": limit_mm_per_prompt or {"image": 2},
               "tensor_parallel_size": tensor_parallel_size,
               "gpu_memory_utilization": gpu_memory_utilization, "revision": revision, **(engine or {})}
         self.llm = LLM(**kw)
-        self.runtime = {**{k: v for k, v in kw.items() if k != "model"}, "patches": applied,
+        self.runtime = {**{k: v for k, v in kw.items() if k != "model"}, "patches": applied, **self.chat_kw,
                         "env_VLLM_ENABLE_V1_MULTIPROCESSING": os.environ.get("VLLM_ENABLE_V1_MULTIPROCESSING"),
                         "env_PYTORCH_CUDA_ALLOC_CONF": os.environ.get("PYTORCH_CUDA_ALLOC_CONF"),
                         **_engine_info(self.llm)}
@@ -137,7 +140,7 @@ class VllmClient:  # pragma: no cover - cần GPU và vllm
             content.append({"type": "text", "text": req.prompt})
             convs.append([{"role": "user", "content": content}])
             sps.append(SamplingParams(temperature=req.temperature, max_tokens=req.max_tokens, seed=req.seed))
-        outs = self.llm.chat(convs, sps, use_tqdm=True)
+        outs = self.llm.chat(convs, sps, use_tqdm=True, **self.chat_kw)
         return [LLMResponse(text=o.outputs[0].text, finish_reason=o.outputs[0].finish_reason,
                             prompt_tokens=len(o.prompt_token_ids or []),
                             output_tokens=len(o.outputs[0].token_ids)) for o in outs]

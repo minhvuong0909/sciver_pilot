@@ -1,0 +1,14 @@
+# Môi trường cho Qwen3.5-9B (kiến trúc qwen3_5, vLLM 0.9.0.1 không có). Python 3.12. Dùng cho configs/experiments/img_qwen35_9b_t0.yaml.
+# vLLM tự kéo torch 2.11.0 và transformers hợp với nó; bản thật được ghi lại bằng pip freeze lúc cài.
+vllm==0.22.1
+rank_bm25
+pydantic>=2
+numpy
+pandas
+scipy
+pillow
+beautifulsoup4
+lxml
+apted
+requests
+pyyaml

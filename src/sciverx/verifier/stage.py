@@ -210,7 +210,8 @@ def run_verify(cfg: dict, args, llm=None, count: Callable[[str], int] | None = N
     if llm is None:  # pragma: no cover - GPU
         from sciverx.verifier.run_vllm import VllmClient
         llm = VllmClient(vcfg["model"], vcfg.get("max_model_len", 32768), vcfg.get("limit_mm_per_prompt"),
-                         revision=vcfg.get("revision"), engine=vcfg.get("engine"), patches=vcfg.get("patches"))
+                         revision=vcfg.get("revision"), engine=vcfg.get("engine"), patches=vcfg.get("patches"),
+                         chat_template_kwargs=vcfg.get("chat_template_kwargs"))
     if count is None:  # pragma: no cover
         from sciverx.m3_retrieve.stage import qwen_token_counter
         count = qwen_token_counter(vcfg["model"])

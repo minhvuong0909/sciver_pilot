@@ -159,3 +159,12 @@ Kế hoạch ban đầu: IMG của pipeline ở T=0 phải trùng kết luận v
 | `selection.evidence_kinds` | Chọn claim theo `allow_mixed` / `include_no_table` lúc prep | Lọc thêm lúc verify / b0-import / count-tokens theo nhóm bằng chứng (`table_only`, `table+chart`, `chart_only`), đọc vị trí bằng chứng không label | Chạy C1 riêng trên 515 claim chỉ biểu đồ, dùng lại prep 1.000 claim có sẵn, không chạy lại prep |
 | Ghi chú X5 bản 2 (`NOTES_VERSION = 2`) | In mọi ô M4 chọn, kể cả ô rỗng (`… = `) và ô không tiêu đề (`C /  = 2.03`); in `mean/sum of 1 values` | Bỏ ô rỗng và ô không có cả tiêu đề dòng lẫn cột; tiêu đề rỗng một phía thì chỉ in phía còn lại; phép trung bình/tổng cần ≥ 2 ô | Lượt `x5i_cloud_t0` chạy lại 19/12: 70/413 claim có ghi chú chứa dòng rỗng hoặc thiếu tiêu đề, 25 claim có phép tính trên 1 ô. Chỉ ảnh hưởng lượt chạy MỚI (cache `x5_assist.jsonl` cũ giữ ghi chú cũ); không dùng để chấm lại lượt 19/12 |
 | Bỏ phiếu VOTE3 (`scripts/vote_check.py`) | — | Chỉ là phân tích trên kết quả có sẵn (không đổi pipeline): Yes khi ≥ 2/3 của IMG, X5, X5I nói Yes. Luật chốt 19/12/2026 11:20 UTC sau khi xem 291 claim chỉ bảng (khám phá: 76,3 vs B0 73,9, p 0,42); kiểm xác nhận trên 194 claim bảng + biểu đồ chưa xem | Lỗi của IMG và X5 khác nhau (bất đồng 91/291 claim); ghi rõ là ý tưởng sau khi xem dữ liệu |
+
+## Qwen3.5-9B, bản chỉ ảnh (`img_qwen35_9b_t0.yaml`), chốt 31/12/2026 trước khi chạy
+
+| Điểm | Code gốc / lượt Qwen2.5-VL-7B | Lượt này | Vì sao |
+|---|---|---|---|
+| Model | Qwen2.5-VL-7B (`cc594898…`) | Qwen3.5-9B (`c2022362…`); request giống hệt (kiểm bằng `request_hash`) | Đo riêng tác động của model |
+| Môi trường | vLLM 0.9.0.1 | vLLM 0.22.1, Python 3.12 (`requirements/gpu-qwen35.txt`), prefix caching tắt | Bản cũ không có kiến trúc `qwen3_5` |
+| Chế độ suy nghĩ | Không có | Tắt (`enable_thinking: false`; model bật sẵn) | Prompt CoT đã yêu cầu suy luận từng bước; gần model cũ hơn |
+| Temperature | Code gốc 1.0; các lượt chính của nhóm 0 | 0 | So được với các lượt đã có |

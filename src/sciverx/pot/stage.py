@@ -92,7 +92,8 @@ def run(cfg: dict, args, llm=None, load_image=preprocess_image) -> int:
     if llm is None:  # pragma: no cover - GPU
         from sciverx.verifier.run_vllm import VllmClient
         llm = VllmClient(vcfg["model"], vcfg.get("max_model_len", 32768), vcfg.get("limit_mm_per_prompt"),
-                         revision=vcfg.get("revision"), engine=vcfg.get("engine"), patches=vcfg.get("patches"))
+                         revision=vcfg.get("revision"), engine=vcfg.get("engine"), patches=vcfg.get("patches"),
+                         chat_template_kwargs=vcfg.get("chat_template_kwargs"))
     started = time.monotonic()
     root = cfg["paths"]["data_root"]
     img_inputs, _ = build_all_inputs(cfg, claims, "IMG", llm, lambda s: 0)

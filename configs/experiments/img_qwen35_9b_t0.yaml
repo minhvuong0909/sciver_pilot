@@ -1,0 +1,46 @@
+# Qwen3.5-9B chạy bản CHỈ ẢNH (IMG) trên validation, A40, TEMPERATURE 0.
+# Câu hỏi: chỉ đổi model, giữ mọi thứ khác, thì Qwen3.5-9B hơn Qwen2.5-VL-7B bao nhiêu? Đây là so MODEL, không phải so phương pháp.
+# Tiêu chí CHỐT trước khi chạy (mốc chốt = lúc push commit chứa file này; không sửa sau khi chạy).
+#
+# GIỮ như code gốc SciVer: claim, đoạn văn, chú thích, ảnh và thứ tự của chúng; prompt CoT gốc (sciver_p1..p4); max_tokens 10.240.
+#   Kiểm bằng request_hash: 1.000/1.000 request phải trùng request IMG của Qwen2.5-VL-7B, nếu không thì không so.
+# KHÁC code gốc: temperature 0 thay 1.0 (như mọi lượt chính của nhóm).
+# KHÁC lượt Qwen2.5-VL-7B, vì model mới đòi hỏi:
+#   - vLLM 0.22.1 (0.9.0.1 không có kiến trúc qwen3_5); khuôn hội thoại và bộ xử lý ảnh mặc định của model (ô ảnh 16 px, cũ 14 px).
+#   - Tắt chế độ suy nghĩ (enable_thinking: false; model bật sẵn). Prompt CoT đã yêu cầu suy luận từng bước, và như vậy
+#     gần Qwen2.5-VL-7B hơn. Kết quả KHÔNG đại diện cho Qwen3.5-9B khi bật suy nghĩ.
+#   - Tắt prefix caching: tài liệu vLLM ghi phần này còn thử nghiệm với kiến trúc lai của Qwen3.5.
+#
+# Mốc so: IMG của Qwen2.5-VL-7B, lượt 20261230_ablate_cloud_t0_validation_9c6c19ba (59,9% trên 922 claim), KHÔNG chạy lại.
+#   sha256 của IMG/verifier_outputs.jsonl ghi ở mục compare.
+#
+# TRƯỚC LƯỢT CHÍNH, thử 20 claim (img_qwen35_smoke_ids.txt). Chỉ chạy tiếp khi: không câu trả lời nào có "<think>",
+#   tối đa 1/20 không đọc được kết luận, không câu nào bị cắt. Không đạt: chỉ được sửa lỗi kỹ thuật, KHÔNG đổi prompt.
+#   Không nhìn đúng/sai của 20 claim này để quyết định.
+#
+# TIÊU CHÍ CHÍNH: pred_new, 922 claim (đã loại 78 claim chốt trước), loại thêm claim lỗi chạy ở một trong hai bên.
+#   "Qwen3.5-9B hơn Qwen2.5-VL-7B" khi chênh > 0, McNemar chính xác p < 0,05 VÀ CI 95% bootstrap theo bài
+#   (1.000 lần, seed 2026) nằm trên 0. Không đạt: ghi "chưa kết luận được".
+# PHỤ (chỉ báo): nhóm bằng chứng, nhãn, loại claim, pred_old, đủ 1.000 claim, tỉ lệ không đọc được và bị cắt.
+# GIỚI HẠN phải ghi khi báo: Qwen3.5 ra sau khi SciVer công khai nên có thể đã thấy dữ liệu; điểm tăng là nhờ model,
+#   không phải đóng góp của nhóm. Điểm 74,8% trong ToolSciVer đo trên tập test, không so thẳng được.
+#   Phương pháp nào thử tiếp trên model này phải so với chính lượt IMG này.
+#
+# Chạy trên Pod (một job GPU mỗi lúc; hỏi người cầm máy trước):
+#   bash scripts/run_qwen35.sh setup    # môi trường và model vào Ổ RIÊNG của Pod (/root), không đụng /workspace/envs, hf_cache
+#   bash scripts/run_qwen35.sh smoke    # 20 claim
+#   bash scripts/run_qwen35.sh full     # 1.000 claim; bị ngắt thì chạy lại đúng lệnh
+#   bash scripts/run_qwen35.sh compare  # CPU
+base: x1_cloud_full_t0.yaml
+experiment: img_qwen35_9b_t0
+verifier:
+  model: Qwen/Qwen3.5-9B
+  revision: c202236235762e1c871ad0ccb60c8ee5ba337b9a
+  table_conditions: [IMG]
+  chat_template_kwargs: {enable_thinking: false}
+  engine: {enable_prefix_caching: false}
+  log_claims: all
+compare:
+  baseline_name: Qwen2.5-VL-7B
+  baseline_run: outputs/runs/20261230_ablate_cloud_t0_validation_9c6c19ba
+  baseline_sha256: 1c7940299d1568eb690901511b2b4a861f31597808b5411389e1ddecc80df37f

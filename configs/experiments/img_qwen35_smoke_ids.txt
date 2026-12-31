@@ -1,0 +1,21 @@
+# 20 claim thử kỹ thuật: sha256('2026:<claim_id>') nhỏ nhất trong 1.000 claim, không nhìn nhãn
+validation-637
+validation-358
+validation-886
+validation-879
+validation-636
+validation-977
+validation-200
+validation-105
+validation-807
+validation-956
+validation-921
+validation-725
+validation-831
+validation-800
+validation-64
+validation-711
+validation-829
+validation-161
+validation-293
+validation-972
