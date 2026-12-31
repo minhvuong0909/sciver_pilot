@@ -1,0 +1,33 @@
+# PoT v3 "Qwen chỉ chọn ô": Python che số của claim, lập danh sách hàng/cột; Qwen chọn mã; Python lấy số và so.
+# Bước 1 (file này, không cần GPU): có đủ claim áp dụng được và bảng có đủ số để hỏi không?
+#
+# Chia claim: cell_choice_split.json. dev = mọi claim đã có người hoặc AI đọc tay; test = 128 claim chưa ai đọc.
+#   Chỉ được nhìn và chỉnh trên dev. test đo MỘT lần, sau khi luật, prompt và ngưỡng đã commit.
+#
+# HAI NGƯỠNG DỪNG (chốt trước khi xem số trên dev), tính ở claim chỉ có bảng của dev:
+#   ap_dung   ≥ 50% claim có ít nhất một số để hỏi.
+#   co_trong_bang   ở claim ĐÚNG, ≥ 90% số được hỏi có ít nhất một ô khớp. Thiếu nhiều nghĩa là dù Qwen chọn hoàn hảo,
+#                   Python vẫn hay bác nhầm claim đúng.
+#   Một trong hai không đạt → sửa luật trên dev tối đa một vòng; vẫn không đạt thì dừng, không lên GPU.
+#   KẾT QUẢ trên dev (sau một vòng sửa luật và một lỗi code): ap_dung 87,2%, co_trong_bang 93,1% → đạt cả hai.
+#
+# LUẬT "SỐ VẮNG" (khóa ngày 2026-12-31, trước khi mở test): claim có ít nhất một số được hỏi mà không ô nào trong các bảng
+#   của claim khớp (cell_choice.locate rỗng) → "sai". Mọi claim khác giữ nguyên câu trả lời của bản chỉ ảnh (IMG).
+#   IMG = lượt 2026-12-29 (x5ic_7b_t0), không chạy lại model. Trên dev, 125 claim chỉ có bảng: sửa 19, hỏng 2; con số này
+#   lạc quan vì luật được chỉnh trên chính dev và dev chứa nhiều claim khó đã đọc.
+# TIÊU CHÍ CHÍNH, 68 claim chỉ có bảng của test: luật hơn IMG, McNemar chính xác hai phía p < 0,05 VÀ khoảng tin cậy 95%
+#   bootstrap theo paper (1.000 lần, seed 2026) nằm trên 0. Đo đúng MỘT lần.
+#   Đạt        → "trên 68 claim chỉ có bảng chưa ai đọc, luật số vắng cải thiện bản chỉ ảnh". Không suy ra cho claim có biểu đồ.
+#   Không đạt  → "có xu hướng, chưa kết luận được" (hoặc "không thấy lợi" nếu hỏng ≥ sửa). Không sửa luật rồi đo lại.
+#   PHỤ, chỉ mô tả: 60 claim có cả bảng và biểu đồ (dev: sửa 23, hỏng 19 → không kỳ vọng có lợi).
+# Giới hạn: claim sai của SciVer thường được tạo bằng cách đổi một con số, nên luật có thể kém hơn ngoài bộ dữ liệu này.
+# Nhãn đúng/sai chỉ dùng để tính co_trong_bang, không dùng trong luật và không bao giờ vào prompt.
+base: x1_cloud_full_t0.yaml
+experiment: cell_choice
+cell_choice:
+  split: configs/experiments/cell_choice_split.json
+  min_applicable: 0.50
+  min_found: 0.90
+  seed: 2026
+  bootstrap: 1000
+  img_predictions_sha256: a4c561f9ee6ce774646108442f23548ec9410a92877a243fddcf354ce2743071
