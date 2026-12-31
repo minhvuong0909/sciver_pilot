@@ -1,4 +1,4 @@
-{"prompt_id":"cell_pick_v1","rule":"xem configs/experiments/cell_pick_t0.yaml","thu":{"prompts_sha256":"826ffdf4be1d74b095f5b237597c9649fb46a984cea6bd8f1361b49215286044","items":[
+{"prompt_id":"cell_pick_v2","rule":"xem configs/experiments/cell_pick_t0.yaml","thu":{"prompts_sha256":"7467d06a213f47bc5ff725ab436e4b6aa79d2c6a6d7f3a609bd084e8c3024760","items":[
 ["validation-545","X3",[0,2,0]],
 ["validation-828","X1",[0,1,1]],
 ["validation-765","X2",[0,0,0]],
@@ -18,7 +18,7 @@
 ["validation-843","X1",[0,2,0]],
 ["validation-769","X2",[0,2,2]],
 ["validation-546","X5",[0,0,1]],
-["validation-623","X1",[0,0,1]]]},"chinh":{"prompts_sha256":"f75ea24d49080a8a2ee3114c131de970cd328be01ba05aa752671edc4a843e64","items":[
+["validation-623","X1",[0,0,1]]]},"chinh":{"prompts_sha256":"8d5126e669fb08c02e08a894531ad705d8889d876e7ba7ea53c4fb310852f198","items":[
 ["validation-4","X1",[0,2,1]],
 ["validation-18","X1",[0,3,0]],
 ["validation-18","X2",[0,0,0]],
@@ -102,7 +102,7 @@
 ["validation-818","X2",[1,3,3]],
 ["validation-818","X3",[0,3,1]],
 ["validation-831","X2",[1,3,0]],
-["validation-831","X3",[0,23,2]]]},"vang":{"prompts_sha256":"2c7021e9337c0a53084883063c5d8bbbf69fc9b761941858dbba4d377ccf4211","items":[
+["validation-831","X3",[0,23,2]]]},"vang":{"prompts_sha256":"689e7ae61e30f8ac0d081b9d1b899bb3cb8a285baed0dfe2fd8044afd615d003","items":[
 ["validation-40","X1",null],
 ["validation-67","X5",null],
 ["validation-96","X1",null],

@@ -1,11 +1,16 @@
 # PoT v3 bước 2: Qwen2.5-VL-7B có chọn đúng ô trong bảng không, khi chỉ phải trả lời một mã trong danh sách?
-# T=0, vLLM ép câu trả lời nằm trong danh sách (guided choice). Cách hỏi: src/sciverx/pot/cell_pick.py (cell_pick_v1).
+# T=0, vLLM ép câu trả lời nằm trong danh sách (guided choice). Cách hỏi: src/sciverx/pot/cell_pick.py (cell_pick_v2).
 #
 # ĐÁP ÁN TỰ ĐỘNG, không cần người chấm: claim ĐÚNG, chỉ có bảng, và số chỉ khớp MỘT ô trong mọi bảng của claim → ô đó là đáp án.
 #   Bỏ số đứng ngay sau "@" ("NDCG@20" là tên thang đo; khi xem trước, 2/86 số như vậy khớp nhầm ô).
 #   Danh sách và đáp án: cell_pick_items.json. 84 số của 39 claim, đều thuộc nửa dev của cell_choice_split.json.
 #   Bộ thử (20 số, mỗi claim một số, claim có cả bảng và biểu đồ) chỉ để xem code chạy và câu hỏi có rõ không; được sửa câu hỏi
 #   tối đa một lần theo bộ thử, rồi khóa và commit lại TRƯỚC khi chạy bộ chính. Bộ chính chạy một lần.
+#
+# LẦN SỬA DUY NHẤT (2026-12-31, sau bộ thử với cell_pick_v1, trước khi chạy bộ chính): v1 đúng ô 5/20, chắc 7/20, đúng khi chắc
+#   4/7, không lần nào trả NONE. Qwen hay chọn đối tượng nổi bật trong claim thay vì đối tượng của số đang hỏi. v2 thêm một bước:
+#   Qwen tả số đang hỏi bằng một câu, chỉ nhìn claim; claim và câu tả đặt sau bảng, sát câu hỏi; nhắc rõ khi nào trả NONE.
+#   Danh sách số, luật chấm và ba ngưỡng không đổi. Bộ thử v2 chỉ để kiểm máy chạy đúng; kết quả của nó không làm đổi gì nữa.
 #
 # TIÊU CHÍ CHÍNH (cả ba); hai điều kiện đầu trên 84 số của bộ chính:
 #   dung_khi_chac   trong các số mà hai lượt chọn cùng một ô: ≥ 90% đúng ô (bảng, hàng và cột).

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from sciverx.llm import ScriptedLLM
-from sciverx.pot.cell_pick import Item, hide_one, order, pick, prompt, table_text
+from sciverx.pot.cell_pick import Item, describe, hide_one, order, pick, prompt, table_text
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("cell_pick_script", ROOT / "scripts" / "cell_pick.py")
@@ -132,3 +132,13 @@ def test_verdict_needs_all_three_conditions(tmp_path, monkeypatch, precision, co
     got = {"chinh": {"dung_khi_chac": precision, "phu": coverage}, "vang": {"chon_bua_ma_chac": guess}}
     monkeypatch.setattr(script, "score", lambda cfg, which, out: got[which])
     assert script.verdict(CFG, tmp_path)["dat"] is want
+
+
+def test_describe_sees_the_claim_only_and_its_sentence_reaches_the_question():
+    it = Item("c1", "X1", "Sweden scores [X1].", ONE.frames, ["Countries"], [b"img1"])
+    llm = ScriptedLLM(script=["The score\nof Sweden."])
+    describe([it], llm.generate)
+    req = llm.requests[0]
+    assert not req.images and req.choices is None and "Sweden-Score" not in req.prompt and "Sweden scores [X1]." in req.prompt
+    text = prompt(it, "row", False, 0)[0]
+    assert "What [X1] measures: The score of Sweden." in text and text.index("R1: Sweden") < text.index("Claim: ")

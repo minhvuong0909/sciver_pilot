@@ -1,6 +1,6 @@
 """PoT v3, phần Qwen: chọn ô cho từng số [X] trong claim (chỉ số đang hỏi bị che), bằng cách trả lời MỘT mã trong danh sách.
 
-Hỏi lần lượt: bảng (khi claim có hai bảng) → hàng → cột. Mỗi câu gửi kèm ảnh bảng và bản chữ có gắn mã. Cả quy trình
+Đầu tiên Qwen tả số đang hỏi bằng một câu, chỉ từ claim. Rồi hỏi lần lượt: bảng (khi claim có hai bảng) → hàng → cột. Mỗi câu gửi kèm ảnh bảng và bản chữ có gắn mã. Cả quy trình
 chạy hai lượt; lượt hai đảo thứ tự bảng, hàng và cột rồi đánh mã lại. Hai lượt ra cùng một ô thì coi là CHẮC, khác nhau thì
 không dùng. Model không thấy giá trị thật của số đang hỏi (đã che trong claim), nhãn, hay đáp án.
 """
@@ -13,14 +13,22 @@ from typing import Callable, Sequence
 from sciverx.llm import LLMRequest
 from sciverx.pot.cell_choice import NONE, clean, mask
 
-PROMPT_ID = "cell_pick_v1"
-HEAD = """You are given a claim from a scientific paper and {n}. One number in the claim is hidden and written as [{key}]. [#] marks a hidden difference or ratio.
+PROMPT_ID = "cell_pick_v2"
+DESCRIBE = """In the claim below from a scientific paper, one number is hidden and written as [{key}]. [#] marks a hidden difference or ratio.
 
 Claim: {claim}
 
+In one short sentence, say exactly what [{key}] measures: which method, model or group it belongs to, which metric, and which dataset, setting or condition. Several items may be compared in the claim; describe only the one that [{key}] belongs to. Do not guess the number."""
+HEAD = """You are given {n} from a scientific paper and a claim about it. Codes such as {codes} are labels added to the table text; they do not appear in the image.
+
 {tables}
 
-Find the cell that reports the value hidden behind [{key}]. Use what the claim says around [{key}] (the method, dataset, metric, setting) and match it to the row and column names. Codes such as {codes} are labels added to the table text; they do not appear in the image.
+Claim: {claim}
+
+One number in the claim is hidden and written as [{key}]. [#] marks a hidden difference or ratio.
+What [{key}] measures: {what}
+
+Find the cell that reports the value of [{key}]. The row and column must fit the method, metric, dataset and setting of [{key}] itself, not of another item in the claim. The value may also be missing from the table, for example when it comes from the text or from a calculation; then the answer is NONE.
 """
 ASK = {"table": "Which table contains the value of [{key}]? Answer with one code: {codes}. Answer NONE if neither table contains it.",
        "row": "Which row of table {table} contains the value of [{key}]? Answer with one row code (R1 to R{n}). Answer NONE if the "
@@ -38,6 +46,7 @@ class Item:
     frames: list[dict]
     captions: list[str]
     images: list[bytes] = field(default_factory=list)
+    what: str = ""           # Qwen tự tả số đang hỏi, chỉ từ claim (bước describe)
 
 
 def hide_one(claim: str, key: str) -> str:
@@ -85,8 +94,15 @@ def prompt(it: Item, step: str, flipped: bool, table: int | None = None, row: in
         q = ASK[step].format(key=it.key, table=code, n=n, **more)
     text = "\n\n".join(table_text(it.frames[k], it.captions[k], f"T{shown.index(k) + 1}", flipped) for k in use)
     head = HEAD.format(n="a table (as an image and as text)" if len(use) == 1 else "two tables (as images, in this order, and as text)",
-                       claim=it.masked, tables=text, key=it.key, codes="T1, R1 and C1")
+                       claim=it.masked, tables=text, key=it.key, codes="T1, R1 and C1", what=it.what)
     return head + "\n" + q, codes, [it.images[k] for k in use] if it.images else []
+
+
+def describe(items: Sequence[Item], ask: Callable[[list[LLMRequest]], list], seed: int = 0) -> None:
+    """Bước đầu, chung cho hai lượt: Qwen tả số đang hỏi bằng một câu. Không gửi bảng hay ảnh, nên không thể dò theo con số."""
+    reqs = [LLMRequest(prompt=DESCRIBE.format(key=it.key, claim=it.masked), temperature=0.0, seed=seed, max_tokens=96) for it in items]
+    for it, resp in zip(items, ask(reqs)):
+        it.what = " ".join(resp.text.split())
 
 
 def pick(items: Sequence[Item], ask: Callable[[list[LLMRequest]], list], flipped: bool, seed: int = 0) -> list[dict]:

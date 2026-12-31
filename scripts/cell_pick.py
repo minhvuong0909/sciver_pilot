@@ -2,7 +2,7 @@
 
     python scripts/cell_pick.py lock  --data-root D --work W                    # chọn số, ghi đáp án và mã prompt (trên máy, một lần)
     python scripts/cell_pick.py show  --data-root D --work W --set thu --n 2    # xem câu hỏi gửi Qwen
-    python scripts/cell_pick.py run   --set thu|chinh [--out O]                 # Pod, GPU; "chinh" chạy kèm "vang", chỉ khi đã commit, một lần
+    python scripts/cell_pick.py run   --set thu|chinh [--out O]                 # Pod, GPU; "chinh" chạy thu → chinh → vang, chỉ khi đã commit
     python scripts/cell_pick.py score --set thu|chinh [--out O]                      # chấm, không cần GPU
 """
 
@@ -26,7 +26,7 @@ from sciverx.data.loader import load_paper  # noqa: E402
 from sciverx.evaluation.gold_access import load_gold  # noqa: E402
 from sciverx.m1_prepare import work_dir  # noqa: E402
 from sciverx.pot import cell_choice as cc  # noqa: E402
-from sciverx.pot.cell_pick import PROMPT_ID, Item, hide_one, pick, prompt  # noqa: E402
+from sciverx.pot.cell_pick import DESCRIBE, NONE, PROMPT_ID, Item, describe, hide_one, pick, prompt  # noqa: E402
 from sciverx.pot.stage import frames_for  # noqa: E402
 from sciverx.schemas import ClaimInput, OracleEvidenceLocator  # noqa: E402
 from sciverx.utils.io import read_jsonl  # noqa: E402
@@ -95,7 +95,7 @@ def choose(d: Data, cfg: dict) -> dict[str, list]:
 
 def prompt_hash(items: list[Item]) -> str:
     """Mã của mọi câu hỏi đầu tiên, hai lượt: phát hiện dữ liệu, bảng hay câu hỏi khác bản đã khóa."""
-    return sha("\n".join(prompt(it, "table" if len(it.frames) > 1 else "row", f, 0)[0] for it in items for f in (False, True)))
+    return sha(DESCRIBE + "\n".join(prompt(it, "table" if len(it.frames) > 1 else "row", f, 0)[0] for it in items for f in (False, True)))
 
 
 def lock(cfg: dict) -> None:
@@ -135,12 +135,16 @@ def run(cfg: dict, which: str, out: Path, llm=None, load_image=preprocess_image)
         llm = VllmClient(v["model"], v.get("max_model_len", 32768), v.get("limit_mm_per_prompt"), revision=v.get("revision"),
                          engine=v.get("engine"), patches=v.get("patches"))
     t = time.monotonic()
+    describe(items, llm.generate)
     one, two = (pick(items, llm.generate, f) for f in (False, True))
     res = {"set": which, "commit": commit, "model": cfg["verifier"]["model"], "prompt_id": PROMPT_ID, "runtime": getattr(llm, "runtime", {}),
            "seconds": round(time.monotonic() - t, 1),
-           "picks": [{"claim_id": i.claim_id, "key": i.key, "luot1": a, "luot2": b} for i, a, b in zip(items, one, two)]}
+           "picks": [{"claim_id": i.claim_id, "key": i.key, "what": i.what, "luot1": a, "luot2": b} for i, a, b in zip(items, one, two)]}
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(res, ensure_ascii=False, indent=1, default=str) + "\n", encoding="utf-8", newline="\n")
+    codes = [a for g in one + two for a in g["raw"].values()]
+    if which == "thu" and (not all(i.what for i in items) or not all(a == NONE or a[:1] in "TRC" and a[1:].isdigit() for a in codes)):
+        raise SystemExit("phần thử có câu tả rỗng hoặc mã ngoài danh sách: dừng trước bộ chính")
     print(f"xong {len(items)} số, {res['seconds']} giây → {path}")
     return llm
 
@@ -223,7 +227,7 @@ def main(argv=None) -> None:
         lock(cfg)
     elif a.cmd == "run":
         llm = None
-        for which in ("chinh", "vang") if a.set == "chinh" else (a.set,):
+        for which in ("thu", "chinh", "vang") if a.set == "chinh" else (a.set,):
             llm = run(cfg, which, a.out, llm)
     elif a.cmd == "score":
         verdict(cfg, a.out) if a.set == "chinh" else score(cfg, a.set, a.out)
